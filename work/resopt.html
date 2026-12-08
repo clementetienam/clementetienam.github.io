@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ResOpt: simulation, surrogates, history matching and optimisation on GPUs | Clement Etienam</title>
+<meta name="description" content="ResOpt carries the Norne field from prior geology to a development decision on NVIDIA GPUs: the NVRS-CUDA simulator with an online learned timestep, an online learned Newton start and an adaptive linear tolerance, a physics-informed neural-operator surrogate, ensemble history matching and well-placement optimisation.">
+<meta property="og:title" content="ResOpt: from rock to decision on the GPU">
+<meta property="og:description" content="The NVRS-CUDA simulator with learned solver aids, a PINO surrogate, ensemble history matching and well placement on the Norne field.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=DM+Mono:wght@300;400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="../assets/css/work.css?v=20261208">
+<style>
+  .svgfig img { background: #fff; border-radius: 10px; width: 100%; height: auto; display: block; }
+  .status { display: inline-block; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .04em;
+            padding: 2px 8px; border-radius: 999px; margin-right: 8px; vertical-align: middle; }
+  .status.done { background: rgba(118,185,0,.16); color: #9fd84a; }
+  .status.run { background: rgba(242,166,0,.16); color: #f2b640; }
+  .status.next { background: rgba(140,192,238,.14); color: #9cc8f0; }
+  .road li { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<nav class="wnav">
+  <a class="logo" href="../index.html">CE<span>.</span></a>
+  <div class="links"><a class="hide-sm" href="../index.html#work">All work</a><a href="resopt.html" style="color:var(--accent)">ResOpt</a><a href="pino-norne.html">PINO · Norne</a><a href="mixed-precision.html">Mixed precision</a><a href="physicsnemo-sym.html">PhysicsNeMo-Sym</a></div>
+</nav>
+<header class="whero"><div class="wrap">
+  <span class="kicker">NVRS-CUDA · PhysicsNeMo · Norne</span>
+  <h1>ResOpt: from <em>rock</em> to <em>decision</em> on the GPU</h1>
+  <p class="lede">One application that carries a real field, Equinor's Norne, from uncertain geology to a development decision.
+  It simulates with NVRS-CUDA, a fully implicit simulator that learns while it runs, trains a physics-informed neural
+  operator on those simulations, history matches the field through it, and optimises where to drill and how hard to
+  produce, with every chosen plan checked again in the full simulator.</p>
+  <div class="tags"><span class="tag">Reservoir simulation</span><span class="tag">Inexact Newton</span><span class="tag">Online learning</span><span class="tag">PINO</span><span class="tag">Ensemble Kalman inversion</span><span class="tag">Well placement</span><span class="tag">NPV</span></div>
+  <div class="btns"><a class="btn primary" href="#workflow">The workflow</a><a class="btn" href="#solver">Solver aids</a><a class="btn" href="#results">Measured gains</a><a class="btn" href="#roadmap">What comes next</a><a class="btn" href="#code">Code</a></div>
+  <div class="stats"><div class="stat"><b>1.93x</b><span>Norne full history on one RTX A6000: 118.1 s without the learned aids and forcing, 61.3 s with them (median of two runs)</span></div><div class="stat"><b>&minus;61%</b><span>Krylov iterations on the same run (53,352 to 20,823)</span></div><div class="stat"><b>19 &rarr; 4</b><span>time-step cuts after a failed Newton solve, same run</span></div><div class="stat"><b>200</b><span>Norne members labelled with NVRS-CUDA for the surrogate</span></div></div>
+</div></header>
+
+<section class="wsec" id="overview"><div class="wrap"><span class="num">01 · Overview</span><h2>Why one application for the whole loop</h2><hr class="rule">
+<figure class="fig svgfig" tabindex="0" data-zoom="../assets/media/resopt/reservoir_rig.svg" data-group="ro-ov" data-caption="A rig drilling into an anticline trap: gas cap, oil leg and aquifer, sealed by shale and cut by a fault. The green lines are the corner-point grid the GPU simulates."><div class="ph"><img src="../assets/media/resopt/reservoir_rig.svg" alt="A rig drilling into a reservoir, with the simulation grid over the trap" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The problem.</b> Oil, gas and water sit in a trap of porous rock kilometres down. Nobody can see the rock between the wells, so every decision about a new well rests on a model whose inputs are uncertain.</figcaption></figure>
+<div class="plain"><b>In plain words</b><ul>
+<li>A <b>reservoir simulator</b> solves the equations of oil, gas and water flowing through rock. It is accurate but slow, and a decision needs it run thousands of times.</li>
+<li>A <b>surrogate</b> is a neural network trained on simulator runs. Once trained it answers in a fraction of a second, so it can stand in for the simulator in those thousands of runs.</li>
+<li><b>History matching</b> adjusts the unknown rock (permeability, porosity, how much the faults let fluid through) until the model reproduces the production that was actually measured.</li>
+<li><b>Optimisation</b> then searches for the best new wells and rates on the matched models, and the full simulator confirms the winner.</li>
+</ul></div>
+<p>These steps are usually separate tools written by separate teams, and much of the time goes into moving data between them.
+ResOpt is one code base driven by one YAML deck, from the command line or from a browser app, with the GPU simulator
+at the centre: it labels the surrogate's training data, checks the matched models and confirms the final plans.</p>
+<div class="cols"><div class="card"><h3>Simulate</h3><p>NVRS-CUDA: fully implicit black-oil on corner-point grids, FP64 FGMRES with a mixed-precision CPR preconditioner, and three learned aids that make it faster without changing the answer.</p></div><div class="card"><h3>Learn</h3><p>A PINO surrogate of pressure and saturations, with the discrete black-oil residual always in the loss, and learned well models for the rates.</p></div><div class="card"><h3>Match</h3><p>Ensemble Kalman methods (aREKI, ES-MDA, IES and others) set up as in the Norne example, on permeability, porosity and 53 fault multipliers.</p></div><div class="card"><h3>Decide</h3><p>GA, PSO or ensemble optimisation of new-well locations and rates on expected NPV, with the best plans run again in NVRS-CUDA.</p></div></div>
+</div></section>
+
+<section class="wsec" id="workflow"><div class="wrap"><span class="num">02 · The workflow</span><h2>Three folders, one loop</h2><hr class="rule">
+<figure class="fig svgfig" tabindex="0" data-zoom="../assets/media/resopt/workflow.svg" data-group="ro-wf" data-caption="How the three folders of reservoir_characterisation fit together: the simulator, the Norne surrogate example, and ResOpt, which drives both and closes the loop."><div class="ph"><img src="../assets/media/resopt/workflow.svg" alt="Workflow across the simulator, the surrogate and ResOpt" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The loop.</b> The simulator labels the surrogate, the surrogate makes history matching and optimisation affordable, and the chosen plan goes back to the simulator for a full-physics check.</figcaption></figure>
+<div class="tablewrap"><table class="rtable"><thead><tr><th>Step</th><th>What happens on Norne</th></tr></thead><tbody>
+<tr><td>1 · Label</td><td>200 prior members (100 from <code>sgsim.out</code>, 100 from Equinor's initial ensemble), each with its own permeability, porosity and 53 fault multipliers, run over the 3,312-day history in NVRS-CUDA.</td></tr>
+<tr><td>2 · Train</td><td>The PINO surrogate of pressure and saturations, trained with data and the black-oil residual, DDP over two GPUs.</td></tr>
+<tr><td>3 · Check</td><td>Surrogate and well model against NVRS-CUDA on held-out members, and the forward on the reference rock against the observed data, before any history match.</td></tr>
+<tr><td>4 · Match</td><td>aREKI through the surrogate on k/k<sub>max</sub>, porosity and the fault multipliers; the best member is run once in NVRS-CUDA.</td></tr>
+<tr><td>5 · Optimise</td><td>New-well locations and the rates of every well, on expected NPV over the matched members; the top plans are confirmed in NVRS-CUDA.</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="wsec" id="physics"><div class="wrap"><span class="num">03 · The physics</span><h2>What the simulator solves</h2><hr class="rule">
+<div class="plain"><b>In plain words</b><ul>
+<li>Each grid cell keeps track of how much oil, water and gas it holds. What flows in minus what flows out, plus what the wells add or remove, must equal the change in the cell.</li>
+<li>Flow between two cells is driven by the pressure difference and slowed by the rock's resistance and the fluid's viscosity.</li>
+<li>Writing that balance for every cell gives one large set of nonlinear equations per time step. Newton's method solves them by repeated linearisation.</li>
+</ul></div>
+<p>For each phase &alpha; (water, oil, gas) and each cell <i>i</i>, the fully implicit black-oil residual over a step &Delta;t is</p>
+<div class="eq"><div class="eq-render" data-eq="R_{\alpha,i}(u^{n+1})=\frac{V_i}{\Delta t}\Big[(\phi\, b_\alpha S_\alpha)_i^{n+1}-(\phi\, b_\alpha S_\alpha)_i^{n}\Big]-\sum_{j\in\mathcal N(i)}T_{ij}\,\lambda_{\alpha,ij}\,b_{\alpha,ij}\big(\Delta p_{ij}-\rho_{\alpha,ij}\,g\,\Delta z_{ij}\big)-q_{\alpha,i}=0"></div><p class="dnote" style="margin-top:8px">b<sub>&alpha;</sub> is the inverse formation volume factor, T<sub>ij</sub> the transmissibility of the face between cells i and j (fault multipliers act here), &lambda; the upwinded mobility k<sub>r</sub>/&mu;. Dissolved gas and vaporised oil add R<sub>s</sub> and R<sub>v</sub> terms to the oil and gas equations.</p></div>
+<p>Newton's method linearises the residual at each iterate and solves for the update:</p>
+<div class="eq"><div class="eq-render" data-eq="J(u_k)\,\delta u_k=-R(u_k),\qquad u_{k+1}=u_k+\lambda_k\,\delta u_k"></div><p class="dnote" style="margin-top:8px">J is the Jacobian, assembled analytically on the GPU; &lambda;<sub>k</sub> is a line-search or Appleyard chop factor that keeps saturations physical. Each linear system is solved by FP64 flexible GMRES with a two-stage CPR preconditioner (one FP32 AmgX V-cycle on pressure, then block Jacobi). The <a href="mixed-precision.html" style="color:var(--accent)">mixed-precision page</a> covers the linear solver in depth.</p></div>
+</div></section>
+
+<section class="wsec" id="solver"><div class="wrap"><span class="num">04 · Learned solver aids</span><h2>A simulator that learns while it runs</h2><hr class="rule">
+<p>Three aids change how fast NVRS-CUDA reaches its answer, never the answer itself: the Newton tolerances still decide
+when a step is converged. All three learn from the run in progress, with no earlier run and no file, and all three are on
+by default.</p>
+<div class="plain"><b>In plain words</b><ul>
+<li><b>Adaptive linear tolerance.</b> Early in a Newton solve the linearisation is rough, so solving it to ten digits is wasted work. The solver asks for a loose answer first and tightens as Newton closes in.</li>
+<li><b>Online time step.</b> Long time steps are cheap until one fails and must be redone. The simulator learns, from its own steps, how long a step it can take before Newton starts to struggle, and steers just short of that cliff.</li>
+<li><b>Online Newton start.</b> The state at the end of a step is usually close to where the recent trend points. The simulator learns that trend and starts Newton there instead of at the old state, which saves iterations.</li>
+</ul></div>
+
+<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">4.1 Adaptive linear tolerance (inexact Newton)</h3>
+<p>Each linear solve stops when its relative residual falls below a forcing term &eta;<sub>k</sub> rather than a fixed
+tolerance. The rule in NVRS-CUDA follows Eisenstat and Walker: the tolerance tracks how fast Newton is converging.</p>
+<div class="eq"><div class="eq-render" data-eq="\big\|R(u_k)+J(u_k)\,\delta u_k\big\|\le \eta_k\,\big\|R(u_k)\big\|,\qquad \eta_k=\min\!\Big(\eta_{\max},\ \max\!\Big(\eta_{\min},\ \tfrac12\Big(\frac{\|R(u_k)\|}{\|R(u_{k-1})\|}\Big)^{2}\Big)\Big)"></div><p class="dnote" style="margin-top:8px">&eta;<sub>min</sub> is LINTOL and &eta;<sub>max</sub> is LINFORCINGMAX (10<sup>&minus;2</sup> by default with the online aids). When Newton converges quadratically the ratio is small and the tolerance tightens; when it stalls the linear solve stays loose. The full Eisenstat-Walker choice 2 with its safeguard (LINFORCING 2, as in the OPM GPU Newton path) is also available; on Norne it was no faster than this simpler rule, which stays the default.</p></div>
+<p>Why this does not cost accuracy: inexact Newton keeps local convergence as long as &eta;<sub>k</sub> &lt; 1, and becomes
+superlinear as &eta;<sub>k</sub> &rarr; 0. Taking &eta;<sub>k</sub> proportional to the square of the residual ratio
+keeps the quadratic rate while skipping the Krylov iterations that the next linearisation would throw away.</p>
+
+<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">4.2 Online time step: learning where the cliff is</h3>
+<p>The stiffness of the step changes through a run: a gas front arrives, a well switches control, a phase appears. A
+fixed controller has to be cautious everywhere. ONLINEDT fits, during the run, a model of how many Newton iterations a
+step of length &Delta;t will take, and uses it to stretch steps where the problem is easy and cut them before a failure
+where it is stiff.</p>
+<div class="eq"><div class="eq-render" data-eq="\hat N(\Delta t)=\theta^{\top} f,\qquad f=\big[\,1,\ x,\ x^2/10,\ i_{\rm prev},\ c_{\rm prev},\ r,\ h\,\big],\qquad x=\ln(\Delta t/1\,\text{day})"></div><p class="dnote" style="margin-top:8px">i<sub>prev</sub>: Newton iterations of the last accepted substep over the target; c<sub>prev</sub>: log of its relative state change; r: 1 on the first substep after a schedule event; h: 1 just after a failure, halving with each success. A failed substep is recorded as 1.5 &times; NEWTONMAX, so the model learns where the cliff is.</p></div>
+<div class="eq"><div class="eq-render" data-eq="\theta_{n}=\theta_{n-1}+\frac{P_{n-1}f_n}{\beta+f_n^{\top}P_{n-1}f_n}\big(y_n-f_n^{\top}\theta_{n-1}\big),\qquad P_n=\frac{1}{\beta}\Big(P_{n-1}-\frac{P_{n-1}f_nf_n^{\top}P_{n-1}}{\beta+f_n^{\top}P_{n-1}f_n}\Big)"></div><p class="dnote" style="margin-top:8px">Recursive least squares with forgetting factor &beta; = 0.95: every substep, accepted or failed, is one training sample, and recent behaviour dominates as fronts move. The controller's own proposal is judged first. If the model predicts it converges comfortably it may grow (at most 2x) toward the longest step predicted to stay at the iteration target; if it predicts trouble the step is cut to that length. The model speaks only once it has enough samples and its recent error is small, and the usual chop logic still handles every failure.</p></div>
+
+<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">4.3 Online Newton start (the ML prior)</h3>
+<p>Newton converges in fewer iterations from a better first guess. ONLINEPRIOR predicts the change over the next substep
+from the last two accepted changes, separately for pressure, water saturation and the third primary variable
+(S<sub>g</sub> or R<sub>s</sub>), and moves the whole state together so the start is consistent.</p>
+<div class="eq"><div class="eq-render" data-eq="\Delta u^{(v)}_{n+1}\approx a_v\,r\,\Delta u^{(v)}_{n}+b_v\,r\,\Delta u^{(v)}_{n-1},\qquad r=\frac{\Delta t_{n+1}}{\Delta t_n},\qquad v\in\{p,\ S_w,\ S_g\ \text{or}\ R_s\}"></div><p class="dnote" style="margin-top:8px">(a<sub>v</sub>, b<sub>v</sub>) are refitted after every accepted substep by recursive least squares with forgetting 0.9. After a change of well controls the past cannot know the new trend, so the first substep of a report step gets no prediction and the second uses only the latest change.</p></div>
+<p>Safeguards keep it honest. If, once a substep has converged, the prediction turns out further from the answer than the
+unmoved start, the prior switches off for the next four substeps. Pressure changes are capped per cell, saturations
+stay in [0, 1] with S<sub>w</sub> + S<sub>g</sub> &le; 1, and R<sub>s</sub> &ge; 0. The fit is reduced in a fixed
+order over blocks and MPI ranks, so a run is reproducible bit for bit for a given rank count.</p>
+</div></section>
+
+<section class="wsec" id="results"><div class="wrap"><span class="num">05 · Measured gains</span><h2>Norne, full history, one GPU</h2><hr class="rule">
+<p>The whole 3,312-day Norne history on one RTX A6000, each configuration run twice, median wall time shown. The field
+cumulative oil, water and gas production of every configuration agree with the strict-tolerance run to within 0.4%.</p>
+<div class="tablewrap"><table class="rtable"><thead><tr><th>Configuration</th><th>Wall time</th><th>Speed-up</th><th>Newton</th><th>Krylov</th><th>Cuts</th></tr></thead><tbody>
+<tr><td>No learned aids, fixed linear tolerance</td><td>118.1 s</td><td>1.00x</td><td>2,515</td><td>53,352</td><td>19</td></tr>
+<tr><td>No learned aids, adaptive tolerance</td><td>64.6 s</td><td>1.83x</td><td>1,792</td><td>21,642</td><td>9</td></tr>
+<tr><td>Online time step and Newton start, fixed tolerance</td><td>96.7 s</td><td>1.22x</td><td>1,630</td><td>47,964</td><td>6</td></tr>
+<tr><td><b>Online time step and Newton start, adaptive tolerance (default)</b></td><td><b>61.3 s</b></td><td><b>1.93x</b></td><td>1,538</td><td>20,823</td><td>4</td></tr>
+</tbody></table></div>
+<p class="dnote">The adaptive tolerance does most of the work on the linear side (Krylov iterations fall by 55 to 61%); the online aids do it on the nonlinear side (fewer Newton iterations and far fewer failed steps). Together they compound.</p>
+<div class="tablewrap" style="margin-top:18px"><table class="rtable"><thead><tr><th>Norne, one GPU</th><th>Without the aids</th><th>Expected with the aids (1.93x)</th></tr></thead><tbody>
+<tr><td>NVIDIA GB200</td><td>44.95 s</td><td>&asymp; 23.3 s</td></tr>
+<tr><td>NVIDIA VR72</td><td>35.73 s</td><td>&asymp; 18.5 s</td></tr>
+</tbody></table></div>
+<p class="dnote">See the <a href="mixed-precision.html" style="color:var(--accent)">mixed-precision page</a> for the GB200 and VR72 benchmarks.</p>
+<div class="gallery" style="margin-top:22px"><figure class="fig movie" tabindex="0" data-zoom="../assets/media/nvrs/norne_fields.gif" data-group="ro-res" data-caption="NVRS-CUDA on Norne: pressure and saturations over the history, against OPM Flow."><div class="ph"><img src="../assets/media/nvrs/norne_fields_poster.jpg" data-anim="../assets/media/nvrs/norne_fields.gif" alt="NVRS-CUDA on Norne" loading="lazy"><span class="play">movie</span><span class="zoomhint">click to enlarge</span></div><figcaption><b>NVRS-CUDA on Norne</b>Pressure and saturations over the history, against OPM Flow.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/nvrs/norne_permeability.jpg" data-group="ro-res" data-caption="Norne permeability: the 46 x 112 x 22 corner-point model with the wells."><div class="ph"><img src="../assets/media/nvrs/norne_permeability_t.jpg" alt="Norne permeability" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The Norne field</b>Permeability of the corner-point model with the wells.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/nvrs/norne_oil_rates.jpg" data-group="ro-res" data-caption="Oil rates, every Norne producer: NVRS-CUDA against OPM Flow."><div class="ph"><img src="../assets/media/nvrs/norne_oil_rates_t.jpg" alt="Norne oil rates" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>Oil rates against OPM Flow</b>Every Norne producer, well by well.</figcaption></figure></div>
+</div></section>
+
+<section class="wsec" id="surrogate"><div class="wrap"><span class="num">06 · The surrogate</span><h2>A flow map that respects the physics</h2><hr class="rule">
+<div class="plain"><b>In plain words</b><ul>
+<li>The surrogate learns to step the reservoir forward in time: given the rock, the well controls and today's pressure and saturations, it predicts the next report step.</li>
+<li>It is trained on the simulator's answers, and it is also penalised whenever its prediction breaks the same conservation equations the simulator solves. That second term is what makes it a physics-informed operator.</li>
+<li>Separate models turn the predicted state near each well into oil, water and gas rates. No textbook well formula is used.</li>
+</ul></div>
+<div class="eq"><div class="eq-render" data-eq="u_{n+1}=G_\theta\big(u_n,\ m,\ q_n,\ \varphi(t_n,\Delta t_n)\big),\qquad m=\Big(\frac{k}{k_{\max}},\ \phi,\ T_{\rm fault}\Big)"></div><p class="dnote" style="margin-top:8px">G<sub>&theta;</sub> is a Fourier neural operator, with separate networks for pressure and saturations. &varphi; are Fourier features of log &Delta;t and t/T, so one trained map can be queried at step sizes it was not trained on. Permeability enters as k/k<sub>max</sub>, the same variable the history match updates.</p></div>
+<div class="eq"><div class="eq-render" data-eq="\mathcal L(\theta,\sigma)=\sum_{i}\Big(\frac{\mathcal L_i(\theta)}{2\sigma_i^2}+\log\sigma_i\Big),\qquad \mathcal L_{\rm phys}=\big\|R\big(G_\theta(u_n,\dots)\big)\big\|^2"></div><p class="dnote" style="margin-top:8px">The data terms and the discrete black-oil residual R of the predicted step are weighted by learned uncertainties &sigma;<sub>i</sub>. At the optimum in &sigma;<sub>i</sub> each weighted term equals one half, so a weighted loss near one means the terms are balanced, not that the residual is small; the raw residual is tracked separately and keeps falling. The physics term is always on.</p></div>
+<p>Training runs on 200 labelled members with PyTorch DDP over two GPUs, per-head activation checkpointing (which took a
+three-member epoch from 372 s to 5.8 s by ending memory thrash) and a wall-time budget that drives the learning-rate
+decay. The <a href="pino-norne.html" style="color:var(--accent)">PINO Norne page</a> shows the surrogate's earlier
+results with OPM Flow labels.</p>
+</div></section>
+
+<section class="wsec" id="hm"><div class="wrap"><span class="num">07 · History matching</span><h2>Recovering the rock from production data</h2><hr class="rule">
+<div class="plain"><b>In plain words</b><ul>
+<li>Start with a few hundred plausible versions of the reservoir. Run each through the surrogate and compare its predicted production with what the wells actually produced.</li>
+<li>Nudge every version toward agreement, using the statistics of the whole group to decide which way and how far. Repeat until the group fits the data as well as the measurement noise allows.</li>
+<li>The result is not one answer but a spread of models that all honour the history, which is what an honest forecast needs.</li>
+</ul></div>
+<div class="eq"><div class="eq-render" data-eq="\pi(m\mid d)\ \propto\ \exp\!\Big(-\tfrac12\big\|d-g(m)\big\|^2_{C_D^{-1}}\Big)\,\pi_0(m)"></div><p class="dnote" style="margin-top:8px">m: k/k<sub>max</sub>, porosity and 53 fault multipliers in every cell; d: per-well oil, water and gas rates and injector bottom-hole pressure over the history; g: the surrogate with its well model. Gas-oil ratio is not matched: it is a ratio of two matched rates and its spikes would dominate the misfit.</p></div>
+<div class="eq"><div class="eq-render" data-eq="m_j^{\ell+1}=m_j^{\ell}+C_{md}^{\ell}\big(C_{dd}^{\ell}+\alpha_\ell C_D\big)^{-1}\big(d+\sqrt{\alpha_\ell}\,\epsilon_j-g(m_j^{\ell})\big),\qquad \sum_\ell \alpha_\ell^{-1}=1"></div><p class="dnote" style="margin-top:8px">Adaptive regularised ensemble Kalman inversion (aREKI). C<sub>md</sub> and C<sub>dd</sub> are ensemble cross- and auto-covariances, so no derivative of the forward model is needed. &alpha;<sub>&ell;</sub> is chosen from the data misfit itself (row means of &frac12;(D&minus;S)<sup>T</sup>C<sub>D</sub><sup>&minus;1</sup>(D&minus;S)), and the iteration stops when the sum of 1/&alpha;<sub>&ell;</sub> reaches one. An iteration's ensemble is kept only if it improves the mean-prediction error.</p></div>
+<p>ES-MDA, EKI, EnKF, EnRML and two iterative ensemble smoothers run with the same data handling, and the unknowns can be
+updated cell by cell or through a learned parameterisation (a joint permeability and porosity variational autoencoder,
+level sets, PCA or DCT). The best member is always run once in NVRS-CUDA: a match is accepted only if the simulator
+agrees with the surrogate.</p>
+</div></section>
+
+<section class="wsec" id="opt"><div class="wrap"><span class="num">08 · Optimisation</span><h2>Where to drill, and how hard to produce</h2><hr class="rule">
+<div class="eq"><div class="eq-render" data-eq="J(x)=\frac1{N_r}\sum_{j=1}^{N_r}\sum_n\frac{p_o Q_{o,n}+p_g Q_{g,n}-c_{wp}Q_{wp,n}-c_{wi}Q_{wi,n}-P_n}{(1+r)^{t_n/365}}\,\Delta t_n\;-\sum_{w\in\text{new}}C_w"></div><p class="dnote" style="margin-top:8px">Expected net present value over N<sub>r</sub> history-matched members for a plan x (new-well locations and the rate of every well): oil and gas revenue, water handling and injection costs, discounting, capital per new well, and an exact penalty P<sub>n</sub> on water above the facility capacities.</p></div>
+<div class="eq"><div class="eq-render" data-eq="\nabla J_\sigma(x)=\frac1\sigma\,\mathbb E_{z\sim\mathcal N(0,I)}\big[J(x+\sigma z)\,z\big]"></div><p class="dnote" style="margin-top:8px">Ensemble optimisation (EnOpt, StoSAG form) estimates the gradient of the Gaussian-smoothed objective from perturbed plans (Stein's lemma), robust over the members and with no derivative of the forward model. A genetic algorithm places the wells and EnOpt tunes the rates; GA, PSO and EnOpt are also available alone. The top plans are run again in NVRS-CUDA and ranked by the simulator's NPV.</p></div>
+</div></section>
+
+<section class="wsec" id="roadmap"><div class="wrap"><span class="num">09 · What comes next</span><h2>Where the work stands</h2><hr class="rule">
+<ul class="road">
+<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and adaptive linear tolerance on by default, measured on Norne on an RTX A6000. The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
+<li><span class="status next">next</span><b>Repeat the GB200 and VR72 runs.</b> Norne and SPE10 with the learned aids on.</li>
+<li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> 200 Norne members, permeability, porosity and 53 fault multipliers each, run through the history in NVRS-CUDA in place of OPM Flow.</li>
+<li><span class="status run">running</span><b>PINO training on the 200 members.</b> Two GPUs, physics loss always on, learned loss weights.</li>
+<li><span class="status next">next</span><b>Forward check.</b> The trained surrogate and its well model against NVRS-CUDA on held-out members and on the reference rock, quantity by quantity.</li>
+<li><span class="status next">next</span><b>History match Norne.</b> aREKI and the other ensemble methods on k/k<sub>max</sub>, porosity and fault multipliers, the best member confirmed in NVRS-CUDA.</li>
+<li><span class="status next">next</span><b>Well placement and rates.</b> New producers and injectors and the rates of every well on expected NPV over the matched members, the winning plans confirmed in the simulator.</li>
+<li><span class="status next">next</span><b>Report and paper.</b> One end-to-end report from labelling to decision, and a paper on the method.</li>
+<li><span class="status next">later</span><b>Gradients from the simulator.</b> NVRS-CUDA already records the trajectory for a discrete adjoint; the backward recursion is not yet stable on Norne, and making it so would let the simulator itself drive gradient-based matching and optimisation.</li>
+</ul>
+</div></section>
+
+<section class="wsec" id="code"><div class="wrap"><span class="num">10 · Code</span><h2>Where to find it</h2><hr class="rule">
+<p>All of this lives in one folder, <a href="https://github.com/clementetienam/physicsnemo/tree/feature/norne-examples/examples/reservoir_simulation/reservoir_characterisation" target="_blank" rel="noopener" style="color:var(--accent)">reservoir_characterisation</a>, with a README for each part:</p>
+<div class="cols"><a class="card" href="https://github.com/clementetienam/physicsnemo/tree/feature/norne-examples/examples/reservoir_simulation/reservoir_characterisation/reservoir_simulator" target="_blank" rel="noopener"><h3>reservoir_simulator</h3><p>NVRS-CUDA, the GPU simulator, its manual and the GB200 and VR72 benchmarks.</p></a><a class="card" href="https://github.com/clementetienam/physicsnemo/tree/feature/norne-examples/examples/reservoir_simulation/reservoir_characterisation/norne" target="_blank" rel="noopener"><h3>norne</h3><p>The PhysicsNeMo Norne example: PINO surrogate, CCR well model and aREKI, with the training data.</p></a><a class="card" href="https://github.com/clementetienam/physicsnemo/tree/feature/norne-examples/examples/reservoir_simulation/reservoir_characterisation/nvrs_cuda_resopt" target="_blank" rel="noopener"><h3>nvrs_cuda_resopt</h3><p>ResOpt: one deck and one browser app for simulation, surrogates, history matching and optimisation.</p></a></div>
+<div class="cite" style="margin-top:24px">C. Etienam, T. Onishi, O. Ovcharenko, N. Luiken, I. Said.
+<i>A Mixed-Precision, GPU-Native Constrained-Pressure-Residual Solver for Fully Implicit Reservoir Simulation.</i>
+Preprint, Zenodo, 2026. <a href="https://doi.org/10.5281/zenodo.23669176" target="_blank" rel="noopener">doi:10.5281/zenodo.23669176</a><br><br>
+S. C. Eisenstat, H. F. Walker. <i>Choosing the forcing terms in an inexact Newton method.</i> SIAM Journal on Scientific Computing 17(1), 16&ndash;32, 1996.<br><br>
+M. A. Iglesias, Y. Yang. <i>Adaptive regularisation for ensemble Kalman inversion.</i> Inverse Problems 37(2), 025008, 2021.<br><br>
+R. M. Fonseca, B. Chen, J. D. Jansen, A. C. Reynolds. <i>A stochastic simplex approximate gradient (StoSAG) for optimization under uncertainty.</i> International Journal for Numerical Methods in Engineering 109(13), 1756&ndash;1776, 2017.
+</div>
+</div></section>
+
+<section class="wsec"><div class="wrap"><span class="num">More</span><h2>Other featured work</h2><hr class="rule">
+<div class="next"><a href="mixed-precision.html"><small>Featured work</small>Mixed precision</a><a href="pino-norne.html"><small>Featured work</small>PINO · Norne</a><a href="../index.html"><small>Home</small>Clement Etienam</a></div></div></section>
+<footer class="wfoot"><div class="wrap"><span>&copy; 2026 Clement Etienam</span><span>Click any figure or movie to zoom: wheel or pinch to zoom, drag to pan, arrow keys to step.</span></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+document.querySelectorAll('.eq-render').forEach(function (el) {
+  try { katex.render(el.getAttribute('data-eq'), el, {throwOnError: false, displayMode: true}); } catch (e) {}
+});
+</script>
+<script src="../assets/js/lightbox.js?v=20261208"></script>
+</body>
+</html>
