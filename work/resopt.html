@@ -34,7 +34,7 @@
   operator on those simulations, history matches the field through it, and optimises where to drill and how hard to
   produce, with every chosen plan checked again in the full simulator.</p>
   <div class="tags"><span class="tag">Reservoir simulation</span><span class="tag">Inexact Newton</span><span class="tag">Online learning</span><span class="tag">PINO</span><span class="tag">Ensemble Kalman inversion</span><span class="tag">Well placement</span><span class="tag">NPV</span></div>
-  <div class="btns"><a class="btn primary" href="#workflow">The workflow</a><a class="btn" href="#solver">Solver aids</a><a class="btn" href="#results">Measured gains</a><a class="btn" href="#roadmap">What comes next</a><a class="btn" href="#code">Code</a></div>
+  <div class="btns"><a class="btn primary" href="#workflow">The workflow</a><a class="btn" href="#solver">Online dt, ML prior, adaptive tolerances</a><a class="btn" href="#results">Measured gains</a><a class="btn" href="#roadmap">What comes next</a><a class="btn" href="#code">Code</a></div>
   <div class="stats"><div class="stat"><b>1.93x</b><span>Norne full history on one RTX A6000: 118.1 s without the learned aids and forcing, 61.3 s with them (median of two runs)</span></div><div class="stat"><b>&minus;61%</b><span>Krylov iterations on the same run (53,352 to 20,823)</span></div><div class="stat"><b>19 &rarr; 4</b><span>time-step cuts after a failed Newton solve, same run</span></div><div class="stat"><b>200</b><span>Norne members labelled with NVRS-CUDA for the surrogate</span></div></div>
 </div></header>
 
@@ -80,12 +80,12 @@ at the centre: it labels the surrogate's training data, checks the matched model
 when a step is converged. All three learn from the run in progress, with no earlier run and no file, and all three are on
 by default.</p>
 <div class="plain"><b>In plain words</b><ul>
-<li><b>Adaptive linear tolerance.</b> Early in a Newton solve the linearisation is rough, so solving it to ten digits is wasted work. The solver asks for a loose answer first and tightens as Newton closes in.</li>
+<li><b>Adaptive tolerances (Eisenstat-Walker).</b> Early in a Newton solve the linearisation is rough, so solving it to ten digits is wasted work. The solver asks for a loose answer first and tightens as Newton closes in.</li>
 <li><b>Online time step.</b> Long time steps are cheap until one fails and must be redone. The simulator learns, from its own steps, how long a step it can take before Newton starts to struggle, and steers just short of that cliff.</li>
 <li><b>Online Newton start.</b> The state at the end of a step is usually close to where the recent trend points. The simulator learns that trend and starts Newton there instead of at the old state, which saves iterations.</li>
 </ul></div>
 
-<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">4.1 Adaptive linear tolerance (inexact Newton)</h3>
+<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">4.1 Adaptive tolerances: the Eisenstat-Walker inexact Newton rule</h3>
 <p>Each linear solve stops when its relative residual falls below a forcing term &eta;<sub>k</sub> rather than a fixed
 tolerance. The rule in NVRS-CUDA follows Eisenstat and Walker: the tolerance tracks how fast Newton is converging.</p>
 <div class="eq"><div class="eq-render" data-eq="\big\|R(u_k)+J(u_k)\,\delta u_k\big\|\le \eta_k\,\big\|R(u_k)\big\|,\qquad \eta_k=\min\!\Big(\eta_{\max},\ \max\!\Big(\eta_{\min},\ \tfrac12\Big(\frac{\|R(u_k)\|}{\|R(u_{k-1})\|}\Big)^{2}\Big)\Big)"></div><p class="dnote" style="margin-top:8px">&eta;<sub>min</sub> is LINTOL and &eta;<sub>max</sub> is LINFORCINGMAX (10<sup>&minus;2</sup> by default with the online aids). When Newton converges quadratically the ratio is small and the tolerance tightens; when it stalls the linear solve stays loose. The full Eisenstat-Walker choice 2 with its safeguard (LINFORCING 2, as in the OPM GPU Newton path) is also available; on Norne it was no faster than this simpler rule, which stays the default.</p></div>
@@ -165,7 +165,7 @@ agrees with the surrogate.</p>
 
 <section class="wsec" id="roadmap"><div class="wrap"><span class="num">09 · What comes next</span><h2>Where the work stands</h2><hr class="rule">
 <ul class="road">
-<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and adaptive linear tolerance on by default, measured on Norne on an RTX A6000. The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
+<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances on by default, measured on Norne on an RTX A6000. The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
 <li><span class="status next">next</span><b>Repeat the GB200 and VR72 runs.</b> Norne and SPE10 with the learned aids on.</li>
 <li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> 200 Norne members, permeability, porosity and 53 fault multipliers each, run through the history in NVRS-CUDA in place of OPM Flow.</li>
 <li><span class="status run">running</span><b>PINO training on the 200 members.</b> Two GPUs, physics loss always on, learned loss weights.</li>
