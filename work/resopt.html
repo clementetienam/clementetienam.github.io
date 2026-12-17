@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=DM+Mono:wght@300;400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-<link rel="stylesheet" href="../assets/css/work.css?v=20261208">
+<link rel="stylesheet" href="../assets/css/work.css?v=20261217">
 <style>
   .svgfig img { background: #fff; border-radius: 10px; width: 100%; height: auto; display: block; }
   .status { display: inline-block; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .04em;
@@ -23,6 +23,7 @@
 </head>
 <body>
 <nav class="wnav">
+  <a class="wback" href="../index.html#work" data-back title="Back">&#8592; Back</a>
   <a class="logo" href="../index.html">CE<span>.</span></a>
   <div class="links"><a class="hide-sm" href="../index.html#work">All work</a><a href="resopt.html" style="color:var(--accent)">ResOpt</a><a href="pino-norne.html">PINO · Norne</a><a href="mixed-precision.html">Mixed precision</a><a href="physicsnemo-sym.html">PhysicsNeMo-Sym</a></div>
 </nav>
@@ -223,7 +224,7 @@ R. M. Fonseca, B. Chen, J. D. Jansen, A. C. Reynolds. <i>A stochastic simplex ap
 </div></section>
 
 <section class="wsec"><div class="wrap"><span class="num">More</span><h2>Other featured work</h2><hr class="rule">
-<div class="next"><a href="mixed-precision.html"><small>Featured work</small>Mixed precision</a><a href="pino-norne.html"><small>Featured work</small>PINO · Norne</a><a href="../index.html"><small>Home</small>Clement Etienam</a></div></div></section>
+<div class="wbackfoot"><a class="wback big" href="../index.html#work" data-back>&#8592; Back to all work</a></div><div class="next"><a href="mixed-precision.html"><small>Featured work</small>Mixed precision</a><a href="pino-norne.html"><small>Featured work</small>PINO · Norne</a><a href="../index.html"><small>Home</small>Clement Etienam</a></div></div></section>
 <footer class="wfoot"><div class="wrap"><span>&copy; 2026 Clement Etienam</span><span>Click any figure or movie to zoom: wheel or pinch to zoom, drag to pan, arrow keys to step.</span></div></footer>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script>
@@ -232,5 +233,9 @@ document.querySelectorAll('.eq-render').forEach(function (el) {
 });
 </script>
 <script src="../assets/js/lightbox.js?v=20261208"></script>
+<script>/* 2026-12-17: Back goes where the visitor came from on this site, else to the work list */
+document.querySelectorAll('[data-back]').forEach(a => a.addEventListener('click', e => {
+  try { if (document.referrer && new URL(document.referrer).host === location.host && history.length > 1) { e.preventDefault(); history.back(); } } catch (_) {}
+}));</script>
 </body>
 </html>

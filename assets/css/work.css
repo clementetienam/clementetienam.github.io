@@ -208,3 +208,12 @@ footer.wfoot .wrap { display: flex; justify-content: space-between; flex-wrap: w
 .plain { border: 1px solid rgba(255,255,255,.1); border-radius: 6px; padding: 14px 18px; margin: 0 0 18px; background: rgba(255,255,255,.02); }
 .plain b:first-child { display: block; font-family: Syne, sans-serif; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
 .plain ul { margin: 0; padding-left: 18px; } .plain li { margin: 4px 0; font-size: 14px; line-height: 1.6; } .plain p { margin: 0; font-size: 14px; line-height: 1.65; }
+
+/* 2026-12-17: Back buttons */
+.wnav .wback { margin-right: 16px; }
+.wback { display: inline-block; background: rgba(0,212,148,.08); border: 1px solid rgba(0,212,148,.45); color: var(--text, #e6e4df) !important;
+  border-radius: 999px; padding: 6px 14px; font-family: 'DM Mono', monospace; font-size: 12px; letter-spacing: .06em; text-decoration: none;
+  transition: background .25s, border-color .25s; white-space: nowrap; }
+.wback:hover { background: rgba(0,212,148,.18); border-color: #00d494; }
+.wback.big { padding: 10px 22px; font-size: 13px; }
+.wbackfoot { text-align: center; margin: 10px 0 26px; }
