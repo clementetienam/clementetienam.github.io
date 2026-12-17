@@ -12,7 +12,7 @@
     d.setAttribute("tabindex", "0");
     d.setAttribute("aria-label", "Enter the site");
     d.innerHTML = `<div class="half top"></div><div class="half bot"></div>
-      <div class="in"><div class="k">Senior DevTech Engineer · NVIDIA</div>
+      <div class="in"><div class="pic"><img src="assets/img/clement-etienam.jpg" alt="Clement Etienam"></div><div class="k">Senior DevTech Engineer · NVIDIA</div>
       <h1>Clement <em>Etienam</em></h1>
       <p class="sub">GPU reservoir simulation, physics-informed neural operators and Bayesian inverse problems, from research to field decisions.</p>
       <div class="go">Enter</div></div>
