@@ -110,6 +110,19 @@
   });
   if (location.hash) open(document.getElementById(location.hash.slice(1)));
 
+  // Back to the opening screen: a button at the top (in the menu bar) and one at the foot of the page
+  const toIntro = () => { sessionStorage.removeItem("ce_entered"); location.href = location.pathname; };
+  const navEl = document.querySelector("nav");
+  if (navEl) {
+    const bt = document.createElement("button"); bt.className = "backbtn"; bt.type = "button";
+    bt.innerHTML = "&#8592; Back"; bt.title = "Back to the opening screen"; bt.onclick = toIntro;
+    navEl.prepend(bt);
+  }
+  const foot = document.createElement("div"); foot.className = "backfoot";
+  foot.innerHTML = `<button type="button" class="backbtn big">&#8592; Back to the start</button>`;
+  foot.querySelector("button").onclick = toIntro;
+  (document.querySelector("footer") || body).before ? (document.querySelector("footer") ? document.querySelector("footer").before(foot) : body.appendChild(foot)) : body.appendChild(foot);
+
   // back to top
   const tt = document.createElement("button"); tt.id = "totop"; tt.setAttribute("aria-label", "Back to top"); tt.textContent = "↑"; body.appendChild(tt);
   tt.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
