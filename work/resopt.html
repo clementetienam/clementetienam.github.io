@@ -200,17 +200,26 @@ and the total is the mean of the data and rock scores. On a real field only the 
 0.76. Running SMC on to t = 1 made it worse, because its pCN steps had shrunk so far that the late temperatures only resampled the
 same particles. The best single members of both model-error aREKI runs were far off in the simulator (0.79 and 4.15) while their
 means were good, which is why the model that goes forward is chosen in NVRS-CUDA. The defaults are now model error always on, no
-bias, aREKI at 0.05 C<sub>m</sub>. An SMC run with larger pCN moves, and well placement on the winner's mean model, are running.</p>
+bias, aREKI at 0.05 C<sub>m</sub>. An SMC run with larger pCN moves kept its particles diverse but reached only t = 0.81 in 100 minutes,
+with rock no better, so 12 temperatures stays the default.</p>
 </div></section>
 
 <section class="wsec" id="opt"><div class="wrap"><span class="num">08 · Optimisation</span><h2>Where to drill, and how hard to produce</h2><hr class="rule">
 <div class="eq"><div class="eq-render" data-eq="J(x)=\frac1{N_r}\sum_{j=1}^{N_r}\sum_n\frac{p_o Q_{o,n}+p_g Q_{g,n}-c_{wp}Q_{wp,n}-c_{wi}Q_{wi,n}-P_n}{(1+r)^{t_n/365}}\,\Delta t_n\;-\sum_{w\in\text{new}}C_w"></div><p class="dnote" style="margin-top:8px">Expected net present value over N<sub>r</sub> history-matched members for a plan x (new-well locations and the rate of every well): oil and gas revenue, water handling and injection costs, discounting, capital per new well, and an exact penalty P<sub>n</sub> on water above the facility capacities.</p></div>
 <div class="eq"><div class="eq-render" data-eq="\nabla J_\sigma(x)=\frac1\sigma\,\mathbb E_{z\sim\mathcal N(0,I)}\big[J(x+\sigma z)\,z\big]"></div><p class="dnote" style="margin-top:8px">Ensemble optimisation (EnOpt, StoSAG form) estimates the gradient of the Gaussian-smoothed objective from perturbed plans (Stein's lemma), robust over the members and with no derivative of the forward model. A genetic algorithm places the wells and EnOpt tunes the rates; GA, PSO and EnOpt are also available alone. The top plans are run again in NVRS-CUDA and ranked by the simulator's NPV.</p></div>
+<!-- (2026-12-17) first placement, on the mean without C_m:
 <p><b>Norne result.</b> Four producers and two injectors on the history-matched model, every plan run in NVRS-CUDA, the
 objective the field's NPV gain over the history wells alone: a genetic algorithm on the locations, then SLSQP on the rates.
 Eighty-nine runs (45 minutes, 82 s each) found no plan that pays. The best loses 295 M$: the new wells earn 454 M$ on
 their own before 170 M$ of drilling, but most of their oil is oil the existing wells would have produced anyway. On this
-field, at these prices, the right decision is not to drill.</p>
+field, at these prices, the right decision is not to drill.</p> -->
+<p><b>Norne result.</b> Four producers and two injectors, every plan run in NVRS-CUDA, the objective the field's NPV gain
+over the history wells alone: a genetic algorithm on the locations, then SLSQP on the rates. On the mean of aREKI with
+0.05 C<sub>m</sub>, 104 runs (36.5 minutes on two GPUs) found a plan that adds <b>156.2 M$</b> to the field (17,444.0 to
+17,600.2 M$) and stays inside the water limits, with peak water production at 9,491 of 9,500 sm&sup3;/day. On the earlier match
+without model error the same search found no plan that pays: the best lost 295 M$, because on that rock the new wells
+mostly took oil the field would have produced anyway. Economics, bounds and search are the same in both; only the rock
+differs. Whether to drill depends on how the history match was done.</p>
 </div></section>
 
 <section class="wsec" id="roadmap"><div class="wrap"><span class="num">09 · What comes next</span><h2>Where the work stands</h2><hr class="rule">
@@ -232,10 +241,11 @@ field, at these prices, the right decision is not to drill.</p>
 <li><span class="status done">done</span><b>Surrogate training.</b> Four U-FNO networks (pressure and the three saturations), 110 members with 10 held out, 300 epochs, physics loss always on; best validation loss 2.76 at epoch 252. Mean R<sup>2</sup> against NVRS-CUDA on a training member: 0.97 for pressure, 0.99 or better for the saturations.</li>
 <li><span class="status done">done</span><b>Forward and out-of-time check.</b> Thirteen well models scored per rate; inside the history most tie, past day 3,312 they separate, and taking oil as 1 &minus; S<sub>w</sub> &minus; S<sub>g</sub> lifts the out-of-time oil R<sup>2</sup> from 0.48 to 0.71.</li>
 <li><span class="status done">done</span><b>History match Norne.</b> aREKI on k/k<sub>max</sub>, porosity and fault multipliers; the ensemble mean fits NVRS-CUDA to a data RMSE of 0.048.</li>
-<li><span class="status done">done</span><b>Well placement and rates.</b> Every plan in NVRS-CUDA on the field's NPV gain; none pays, the best loses 295 M$.</li>
+<li><span class="status done">done</span><b>Well placement and rates.</b> Every plan in NVRS-CUDA on the field's NPV gain; on the match without model error none pays, the best loses 295 M$.</li>
 <!-- (2026-12-17) <li><span class="status run">running</span><b>Bayesian history matching.</b> Sequential Monte Carlo with pCN moves from the prior, set against aREKI on the same forward.</li> -->
 <li><span class="status done">done</span><b>Bayesian history matching.</b> SMC with pCN moves from the prior and aREKI, both with model error from the held-out members; aREKI with 0.05 C<sub>m</sub> recovers the rock best (section 7.2).</li>
-<li><span class="status run">running</span><b>Well placement on the new match.</b> The same placement study on the mean model of the winning history match.</li>
+<!-- (2026-12-17) <li><span class="status run">running</span><b>Well placement on the new match.</b> The same placement study on the mean model of the winning history match.</li> -->
+<li><span class="status done">done</span><b>Well placement on the new match.</b> The same study on the aREKI + 0.05 C<sub>m</sub> mean: 104 runs, the best plan adds 156.2 M$ within the water limits.</li>
 <li><span class="status run">running</span><b>Report and papers.</b> One page per step in the app, and papers on the method.</li>
 <li><span class="status next">later</span><b>Gradients from the simulator.</b> NVRS-CUDA runs a backward pass for both the well controls and the rock, but neither gradient yet passes its finite-difference check; once they do, the simulator itself can drive matching and placement.</li>
 </ul>
