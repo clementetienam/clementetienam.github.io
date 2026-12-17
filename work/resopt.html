@@ -36,7 +36,8 @@
   produce, with every chosen plan checked again in the full simulator.</p>
   <div class="tags"><span class="tag">Reservoir simulation</span><span class="tag">Inexact Newton</span><span class="tag">Online learning</span><span class="tag">PINO</span><span class="tag">Ensemble Kalman inversion</span><span class="tag">Well placement</span><span class="tag">NPV</span></div>
   <div class="btns"><a class="btn primary" href="#workflow">The workflow</a><a class="btn" href="#solver">Online dt, ML prior, adaptive tolerances</a><a class="btn" href="#results">Measured gains</a><a class="btn" href="#roadmap">What comes next</a><a class="btn" href="#code">Code</a></div>
-  <div class="stats"><div class="stat"><b>1.93x</b><span>Norne full history on one RTX A6000: 118.1 s without the learned aids and forcing, 61.3 s with them (median of two runs)</span></div><div class="stat"><b>&minus;61%</b><span>Krylov iterations on the same run (53,352 to 20,823)</span></div><div class="stat"><b>19 &rarr; 4</b><span>time-step cuts after a failed Newton solve, same run</span></div><div class="stat"><b>200</b><span>Norne members labelled with NVRS-CUDA for the surrogate</span></div></div>
+  <!-- (2026-12-17) <div class="stats"><div class="stat"><b>1.93x</b><span>Norne full history on one RTX A6000: 118.1 s without the learned aids and forcing, 61.3 s with them (median of two runs)</span></div><div class="stat"><b>&minus;61%</b><span>Krylov iterations on the same run (53,352 to 20,823)</span></div><div class="stat"><b>19 &rarr; 4</b><span>time-step cuts after a failed Newton solve, same run</span></div><div class="stat"><b>200</b><span>Norne members labelled with NVRS-CUDA for the surrogate</span></div></div> -->
+  <div class="stats"><div class="stat"><b>1.60x</b><span>Norne full history on one RTX 6000 Ada: 63.9 s with a fixed linear tolerance, 39.9 s with the adaptive tolerance and the online time step (mean of two runs)</span></div><div class="stat"><b>10.9x</b><span>faster than OPM Flow on one GB200 (488.5 s against 44.95 s), before the learned aids</span></div><div class="stat"><b>0.90</b><span>SSIM of the history-matched porosity against the true field (aREKI with model error)</span></div><div class="stat"><b>110</b><span>Norne members labelled with NVRS-CUDA train the surrogate (10 held out)</span></div></div>
 </div></header>
 
 <section class="wsec" id="overview"><div class="wrap"><span class="num">01 · Overview</span><h2>Why one application for the whole loop</h2><hr class="rule">
@@ -114,6 +115,7 @@ order over blocks and MPI ranks, so a run is reproducible bit for bit for a give
 </div></section>
 
 <section class="wsec" id="results"><div class="wrap"><span class="num">05 · Measured gains</span><h2>Norne, full history, one GPU</h2><hr class="rule">
+<!-- (2026-12-17) superseded by the ten-arm ablation of the arXiv paper
 <p>The whole 3,312-day Norne history on one RTX A6000, each configuration run twice, median wall time shown. The field
 cumulative oil, water and gas production of every configuration agree with the strict-tolerance run to within 0.4%.</p>
 <div class="tablewrap"><table class="rtable"><thead><tr><th>Configuration</th><th>Wall time</th><th>Speed-up</th><th>Newton</th><th>Krylov</th><th>Cuts</th></tr></thead><tbody>
@@ -127,6 +129,18 @@ cumulative oil, water and gas production of every configuration agree with the s
 <tr><td>NVIDIA GB200</td><td>44.95 s</td><td>&asymp; 23.3 s</td></tr>
 <tr><td>NVIDIA VR72</td><td>35.73 s</td><td>&asymp; 18.5 s</td></tr>
 </tbody></table></div>
+-->
+<p>The whole 3,312-day Norne history on one RTX 6000 Ada, the switches added one at a time, in full FP64 and in mixed
+precision, each arm run twice with nothing else on the GPU; the mean is shown. With the adaptive tolerance the online Newton start
+moves field cumulative oil and water by +0.03% and &minus;0.40% against the run without it.</p>
+<div class="tablewrap"><table class="rtable"><thead><tr><th>Configuration</th><th>FP64</th><th>Mixed precision</th><th>Speed-up (FP64)</th><th>Newton per substep (FP64 / mixed)</th><th>Time-step cuts (FP64 / mixed)</th></tr></thead><tbody><tr><td>Fixed linear tolerance 10<sup>&minus;4</sup> (baseline)</td><td>63.9 s</td><td>57.0 s</td><td>1.00x</td><td>3.0 / 2.7</td><td>1 / 3</td></tr><tr><td>+ adaptive tolerance (EW)</td><td>57.3 s</td><td>57.0 s</td><td>1.12x</td><td>3.8 / 3.5</td><td>26 / 31</td></tr><tr><td>+ EW + online Newton start</td><td>44.8 s</td><td>48.4 s</td><td>1.43x</td><td>2.8 / 3.2</td><td>3 / 9</td></tr><tr><td><b>+ EW + online time step</b></td><td><b>39.9 s</b></td><td>42.9 s</td><td>1.60x</td><td>2.7 / 2.9</td><td>3 / 4</td></tr><tr><td>+ EW + online Newton start + online time step</td><td>49.5 s</td><td>46.7 s</td><td>1.29x</td><td>3.4 / 3.2</td><td>9 / 11</td></tr></tbody></table></div>
+<p class="dnote">The online time step pays most: with the adaptive tolerance it takes the run from 57.3 s to 39.9 s. The adaptive
+tolerance alone saves little here and costs failed steps, which the time-step model then avoids. Adding the Newton start on top
+of both was slower on this deck (49.5 s).</p>
+<div class="tablewrap" style="margin-top:18px"><table class="rtable"><thead><tr><th>Norne, one GPU</th><th>Without the aids</th><th>Expected with EW + online time step (1.60x)</th></tr></thead><tbody>
+<tr><td>NVIDIA GB200</td><td>44.95 s</td><td>&asymp; 28.1 s</td></tr>
+<tr><td>NVIDIA VR72</td><td>35.73 s</td><td>&asymp; 22.3 s</td></tr>
+</tbody></table></div>
 <p class="dnote">See the <a href="mixed-precision.html" style="color:var(--accent)">mixed-precision page</a> for the GB200 and VR72 benchmarks.</p>
 <div class="gallery" style="margin-top:22px"><figure class="fig movie" tabindex="0" data-zoom="../assets/media/nvrs/norne_fields.gif" data-group="ro-res" data-caption="NVRS-CUDA on Norne: pressure and saturations over the history, against OPM Flow."><div class="ph"><img src="../assets/media/nvrs/norne_fields_poster.jpg" data-anim="../assets/media/nvrs/norne_fields.gif" alt="NVRS-CUDA on Norne" loading="lazy"><span class="play">movie</span><span class="zoomhint">click to enlarge</span></div><figcaption><b>NVRS-CUDA on Norne</b>Pressure and saturations over the history, against OPM Flow.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/nvrs/norne_permeability.jpg" data-group="ro-res" data-caption="Norne permeability: the 46 x 112 x 22 corner-point model with the wells."><div class="ph"><img src="../assets/media/nvrs/norne_permeability_t.jpg" alt="Norne permeability" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The Norne field</b>Permeability of the corner-point model with the wells.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/nvrs/norne_oil_rates.jpg" data-group="ro-res" data-caption="Oil rates, every Norne producer: NVRS-CUDA against OPM Flow."><div class="ph"><img src="../assets/media/nvrs/norne_oil_rates_t.jpg" alt="Norne oil rates" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>Oil rates against OPM Flow</b>Every Norne producer, well by well.</figcaption></figure></div>
 </div></section>
@@ -139,7 +153,7 @@ cumulative oil, water and gas production of every configuration agree with the s
 </ul></div>
 <div class="eq"><div class="eq-render" data-eq="u_{n+1}=G_\theta\big(u_n,\ m,\ q_n,\ \varphi(t_n,\Delta t_n)\big),\qquad m=\Big(\frac{k}{k_{\max}},\ \phi,\ T_{\rm fault}\Big)"></div><p class="dnote" style="margin-top:8px">G<sub>&theta;</sub> is a Fourier neural operator, with separate networks for pressure and saturations. &varphi; are Fourier features of log &Delta;t and t/T, so one trained map can be queried at step sizes it was not trained on. Permeability enters as k/k<sub>max</sub>, the same variable the history match updates.</p></div>
 <div class="eq"><div class="eq-render" data-eq="\mathcal L(\theta,\sigma)=\sum_{i}\Big(\frac{\mathcal L_i(\theta)}{2\sigma_i^2}+\log\sigma_i\Big),\qquad \mathcal L_{\rm phys}=\big\|R\big(G_\theta(u_n,\dots)\big)\big\|^2"></div><p class="dnote" style="margin-top:8px">The data terms and the discrete black-oil residual R of the predicted step are weighted by learned uncertainties &sigma;<sub>i</sub>. At the optimum in &sigma;<sub>i</sub> each weighted term equals one half, so a weighted loss near one means the terms are balanced, not that the residual is small; the raw residual is tracked separately and keeps falling. The physics term is always on.</p></div>
-<p>Training runs on 200 labelled members with PyTorch DDP over two GPUs, per-head activation checkpointing (which took a
+<p>Training runs on 110 labelled members (10 held out) with PyTorch DDP over two GPUs, per-head activation checkpointing (which took a
 three-member epoch from 372 s to 5.8 s by ending memory thrash) and a wall-time budget that drives the learning-rate
 decay. The <a href="pino-norne.html" style="color:var(--accent)">PINO Norne page</a> shows the surrogate's earlier
 results with OPM Flow labels.</p>
@@ -201,7 +215,7 @@ field, at these prices, the right decision is not to drill.</p>
 
 <section class="wsec" id="roadmap"><div class="wrap"><span class="num">09 · What comes next</span><h2>Where the work stands</h2><hr class="rule">
 <!-- (2026-12-17) <ul class="road">
-<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances on by default, measured on Norne on an RTX A6000. The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
+<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances, measured on Norne on an RTX 6000 Ada (ten-arm ablation). The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
 <li><span class="status next">next</span><b>Repeat the GB200 and VR72 runs.</b> Norne and SPE10 with the learned aids on.</li>
 <li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> 200 Norne members, permeability, porosity and 53 fault multipliers each, run through the history in NVRS-CUDA in place of the reference simulator.</li>
 <li><span class="status run">running</span><b>PINO training on the 200 members.</b> Two GPUs, physics loss always on, learned loss weights.</li>
@@ -212,10 +226,10 @@ field, at these prices, the right decision is not to drill.</p>
 <li><span class="status next">later</span><b>Gradients from the simulator.</b> NVRS-CUDA already records the trajectory for a discrete adjoint; the backward recursion is not yet stable on Norne, and making it so would let the simulator itself drive gradient-based matching and optimisation.</li>
 </ul> -->
 <ul class="road">
-<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances on by default, measured on Norne on an RTX A6000. The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
+<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances, measured on Norne on an RTX 6000 Ada (ten-arm ablation). The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
 <li><span class="status next">next</span><b>Repeat the GB200 and VR72 runs.</b> Norne and SPE10 with the learned aids on.</li>
 <li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> Norne members with their own permeability, porosity and 53 fault multipliers, run through the history in NVRS-CUDA in place of the reference simulator.</li>
-<li><span class="status done">done</span><b>Surrogate training.</b> Four U-FNO networks (pressure and the three saturations), 110 members with 10 held out, 300 epochs, physics loss always on; best validation loss 2.76 at epoch 252. Mean R<sup>2</sup> against NVRS-CUDA on a member: 0.97 for pressure, 0.99 or better for the saturations.</li>
+<li><span class="status done">done</span><b>Surrogate training.</b> Four U-FNO networks (pressure and the three saturations), 110 members with 10 held out, 300 epochs, physics loss always on; best validation loss 2.76 at epoch 252. Mean R<sup>2</sup> against NVRS-CUDA on a training member: 0.97 for pressure, 0.99 or better for the saturations.</li>
 <li><span class="status done">done</span><b>Forward and out-of-time check.</b> Thirteen well models scored per rate; inside the history most tie, past day 3,312 they separate, and taking oil as 1 &minus; S<sub>w</sub> &minus; S<sub>g</sub> lifts the out-of-time oil R<sup>2</sup> from 0.48 to 0.71.</li>
 <li><span class="status done">done</span><b>History match Norne.</b> aREKI on k/k<sub>max</sub>, porosity and fault multipliers; the ensemble mean fits NVRS-CUDA to a data RMSE of 0.048.</li>
 <li><span class="status done">done</span><b>Well placement and rates.</b> Every plan in NVRS-CUDA on the field's NPV gain; none pays, the best loses 295 M$.</li>
