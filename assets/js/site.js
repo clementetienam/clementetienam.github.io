@@ -32,13 +32,14 @@
   }
 
   // ---------- sections that open on click
-  const FOLD = ["about", "education", "publications", "proceedings", "code", "connect"];
+  const FOLD = ["about", "experience", "education", "publications", "proceedings", "code", "connect"];
   const range = (sel, sec) => { const y = $$(sel, sec).map(e => parseInt(e.textContent)).filter(n => n > 1900); return y.length ? `${Math.min(...y)}–${Math.max(...y)}` : ""; };
   const SUM = {
     about: () => "who I am and what I work on",
+    experience: s => `${$$(".edu-item", s).length} roles`,
     education: s => `${$$(".edu-item", s).length} stages · ${range(".edu-dates", s)}`,
     publications: s => `${$$(".pub-item", s).length} journal and preprint papers · ${range(".pub-year", s)}`,
-    proceedings: s => `${$$(".proc-item", s).length} conference papers and talks · ${range(".proc-year", s)}`,
+    proceedings: s => `${$$(".proc-item", s).length} conference papers · ${range(".proc-year", s)}`,
     code: s => `${$$(".repo-card", s).length} open-source repositories`,
     connect: () => "email, LinkedIn, Scholar, GitHub",
   };
@@ -66,7 +67,7 @@
   if (at) {
     const kids = [...at.children], first = kids.findIndex(k => k.tagName === "P");
     const rest = kids.slice(first + 1);
-    if (rest.length) {
+    if (rest.length > 3) {   // a short About is shown whole
       const m = document.createElement("div"); m.className = "about-more"; const mi = document.createElement("div"); m.appendChild(mi);
       rest.forEach(k => mi.appendChild(k)); at.appendChild(m);
       const b = document.createElement("button"); b.className = "readmore"; b.textContent = "Read the full story ↓";
@@ -76,7 +77,7 @@
   }
 
   // Long lists: the newest few, the rest on request
-  [["#publications .pub-list", ".pub-item", 5], ["#proceedings .proc-list", ".proc-item", 5]].forEach(([ls, is, k]) => {
+  [["#publications .pub-list", ".pub-item", 7], ["#proceedings .proc-list", ".proc-item", 5]].forEach(([ls, is, k]) => {
     const list = $(ls); if (!list) return;
     const items = $$(is, list); if (items.length <= k) return;
     const more = document.createElement("div"); more.className = "more-items";
@@ -90,23 +91,24 @@
   const hero = document.getElementById("hero");
   if (hero) {
     const T = [
-      ["about", "01", "About", "Background, research focus and the numbers"],
-      ["work", "02", "Featured work", "ResOpt, PINO on Norne, the GPU simulator, PhysicsNeMo-Sym"],
-      ["publications", "03", "Research", "Journal papers and preprints"],
-      ["proceedings", "04", "Papers & talks", "Conferences and presentations"],
-      ["code", "05", "Code", "Open-source repositories"],
-      ["education", "06", "Education", "Manchester, Oak Ridge and before"],
-      ["connect", "07", "Connect", "Get in touch"],
+      ["work", "01", "Featured work", "ResOpt, PINO on Norne, the GPU simulator, PhysicsNeMo-Sym"],
+      ["about", "02", "About", "What I do and why"],
+      ["experience", "03", "Experience", "NVIDIA, Active Building Centre, Oak Ridge"],
+      ["education", "04", "Education", "Manchester, Robert Gordon and Lagos"],
+      ["publications", "05", "Research", "Journal papers and preprints"],
+      ["proceedings", "06", "Conference papers", "EAGE, SPE, IPTC, SEG and ECMI"],
+      ["code", "07", "Code", "Open-source repositories"],
+      ["connect", "08", "Connect", "Get in touch"],
     ].filter(t => document.getElementById(t[0]));
     const ex = document.createElement("section"); ex.id = "explore";
     ex.innerHTML = `<div class="container"><h3>Choose where to start</h3><div class="tiles">${T.map(t =>
       `<button class="tile" data-go="${t[0]}"><span class="n">${t[1]}</span><span class="ar">→</span><b>${t[2]}</b><span class="d">${t[3]}</span></button>`).join("")}</div></div>`;
     hero.after(ex);
   }
-  const go = id => { const s = document.getElementById(id); if (!s) return; open(s); setTimeout(() => s.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
+  const go = id => { const s = document.getElementById(id); if (!s) return; open(s); [60, 700].forEach(t => setTimeout(() => s.scrollIntoView({ behavior: "smooth", block: "start" }), t)); };   // again once unfolded
   document.addEventListener("click", e => {
     const t = e.target.closest("[data-go]"); if (t) { go(t.dataset.go); return; }
-    const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute("href").length > 1) { const s = document.getElementById(a.getAttribute("href").slice(1)); if (s && s.classList.contains("fold")) open(s); }
+    const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute("href").length > 1) { const s = document.getElementById(a.getAttribute("href").slice(1)); if (s && s.classList.contains("fold")) { e.preventDefault(); history.replaceState(null, "", a.getAttribute("href")); go(s.id); } }
   });
   if (location.hash) open(document.getElementById(location.hash.slice(1)));
 

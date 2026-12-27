@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Research background | Clement Etienam</title>
+<meta name="description" content="The mathematics behind my work: Bayesian history matching with learned geological priors, mixtures of experts for discontinuous functions, and neural-operator surrogates.">
+<meta property="og:title" content="Research background">
+<meta property="og:description" content="The mathematics behind my work: Bayesian history matching with learned geological priors, mixtures of experts for discontinuous functions, and neural-operator surrogates.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=DM+Mono:wght@300;400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="../assets/css/work.css?v=20261217">
+<style>.bg h2 { font-family: 'Cormorant Garamond', serif; font-weight: 400; font-size: 30px; margin: 44px 0 12px; } .bg h2:first-child { margin-top: 0; } .bg p { margin-bottom: 14px; }</style>
+</head>
+<body>
+<nav class="wnav">
+  <a class="wback" href="../index.html#about" data-back title="Back">&#8592; Back</a>
+  <a class="logo" href="../index.html">CE<span>.</span></a>
+  <div class="links"><a class="hide-sm" href="../index.html#work">All work</a><a href="resopt.html">ResOpt</a><a href="pino-norne.html">PINO · Norne</a><a href="mixed-precision.html">Mixed precision</a><a href="physicsnemo-sym.html">PhysicsNeMo-Sym</a></div>
+</nav>
+<header class="whero"><div class="wrap">
+  <span class="kicker">Research background</span>
+  <h1>The mathematics <em>behind the work</em></h1>
+  <p class="lede">The mathematics behind my work: Bayesian history matching with learned geological priors, mixtures of experts for discontinuous functions, and neural-operator surrogates.</p>
+</div></header>
+<section><div class="wrap bg">
+<h2>Recovering the rock from production data</h2>
+<p>My PhD at the University of Manchester was on reservoir history matching: given noisy observations y, recover the unknown rock properties u. In Bayesian form, the answer is a distribution over the fields that are consistent with the data.</p>
+<div class="eq"><div class="eq-render" data-eq="\pi(u \mid y) \;\propto\; \exp\!\left(-\tfrac{1}{2}\|G(u) - y\|^2_{\Gamma}\right)\,\pi_0(u)"></div><p class="dnote" style="margin-top:8px">Posterior of the unknown field u given the observations y. G is the forward model, Γ the noise covariance and π₀ the prior.</p></div>
+<p>There are far more unknowns than measurements, so the problem is severely ill-posed. I used generative priors to regularise it: variational autoencoders (VAE), the discrete cosine transform (DCT) and K-SVD dictionary learning describe the field with a short code z.</p>
+<div class="eq"><div class="eq-render" data-eq="u = \mathcal{D}(z), \qquad z \sim \pi_0"></div><p class="dnote" style="margin-top:8px">The field written as a decoder D applied to a low-dimensional code z.</p></div>
+<p>The forward model G has traditionally been a full black-oil simulation. A trained neural surrogate can now take its place. I use this for reservoir history matching, CO₂ plume migration and ensemble-based inversion with ES-MDA and aREKI.</p>
+<h2>Learning discontinuous functions</h2>
+<p>During my postdoc, joint between the University of Manchester and Oak Ridge National Laboratory, I developed Cluster Classify Regress (CCR) with colleagues. It learns highly nonlinear functions with jumps, such as those at sharp phase boundaries, where standard regression often fails.</p>
+<h2>Neural operators for reservoir flow</h2>
+<p>I have applied Fourier and physics-informed neural operators to the Norne field black-oil benchmark, a grid of 46 × 112 × 22 cells with several phases and many wells. They learn the solution of a family of flow equations.</p>
+<div class="eq"><div class="eq-render" data-eq="\partial_t(\phi S_\alpha) + \nabla\!\cdot\!F_\alpha(S, p, K) = q_\alpha"></div><p class="dnote" style="margin-top:8px">Mass conservation of phase α, with porosity φ, saturation S, flux F and well term q.</p></div>
+<p>Once trained, the surrogate was up to 6000 times faster than conventional simulation on Norne (<a href="https://arxiv.org/abs/2406.00889" target="_blank">arXiv:2406.00889</a>). The one-off training cost is not included.</p>
+</div></section>
+<footer class="wfoot"><div class="wrap"><span>&copy; 2026 Clement Etienam</span><span>Click any figure or movie to zoom: wheel or pinch to zoom, drag to pan, arrow keys to step.</span></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+document.querySelectorAll('.eq-render').forEach(function (el) {
+  try { katex.render(el.getAttribute('data-eq'), el, {throwOnError: false, displayMode: true}); } catch (e) {}
+});
+</script>
+<script src="../assets/js/lightbox.js?v=20261005101919"></script>
+
+<script>/* 2026-12-17: Back goes where the visitor came from on this site, else to the work list */
+document.querySelectorAll('[data-back]').forEach(a => a.addEventListener('click', e => {
+  try { if (document.referrer && new URL(document.referrer).host === location.host && history.length > 1) { e.preventDefault(); history.back(); } } catch (_) {}
+}));</script>
+</body>
+</html>
