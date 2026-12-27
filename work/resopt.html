@@ -36,8 +36,7 @@
   produce, with every chosen plan checked again in the full simulator.</p>
   <div class="tags"><span class="tag">Reservoir simulation</span><span class="tag">Inexact Newton</span><span class="tag">Online learning</span><span class="tag">PINO</span><span class="tag">Ensemble Kalman inversion</span><span class="tag">Well placement</span><span class="tag">NPV</span></div>
   <div class="btns"><a class="btn primary" href="#workflow">The workflow</a><a class="btn" href="#solver">Online dt, ML prior, adaptive tolerances</a><a class="btn" href="#results">Measured gains</a><a class="btn" href="#roadmap">What comes next</a><a class="btn" href="#code">Code</a></div>
-  <!-- (2026-12-17) <div class="stats"><div class="stat"><b>1.93x</b><span>Norne full history on one RTX A6000: 118.1 s without the learned aids and forcing, 61.3 s with them (median of two runs)</span></div><div class="stat"><b>&minus;61%</b><span>Krylov iterations on the same run (53,352 to 20,823)</span></div><div class="stat"><b>19 &rarr; 4</b><span>time-step cuts after a failed Newton solve, same run</span></div><div class="stat"><b>200</b><span>Norne members labelled with NVRS-CUDA for the surrogate</span></div></div> -->
-  <div class="stats"><div class="stat"><b>1.60x</b><span>Norne full history on one RTX 6000 Ada: 63.9 s with a fixed linear tolerance, 39.9 s with the adaptive tolerance and the online time step (mean of two runs)</span></div><div class="stat"><b>10.9x</b><span>faster than OPM Flow on one GB200 (488.5 s against 44.95 s), before the learned aids</span></div><div class="stat"><b>0.90</b><span>SSIM of the history-matched porosity against the true field (aREKI with model error)</span></div><div class="stat"><b>110</b><span>Norne members labelled with NVRS-CUDA train the surrogate (10 held out)</span></div></div>
+    <div class="stats"><div class="stat"><b>22 of 22</b><span>Norne producers match OPM Flow at R<sup>2</sup> of 0.70 or more on oil, water and gas rate</span></div><div class="stat"><b>2.5x</b><span>faster than OPM Flow on one workstation: 24.6 s on an RTX 6000 Ada against 62.3 s, Flow's best of five layouts on 24 CPU cores</span></div><div class="stat"><b>0.4 s</b><span>per member for the surrogate to forecast all 247 report steps, on two GPUs</span></div><div class="stat"><b>110</b><span>Norne members labelled with NVRS-CUDA train the surrogate (10 held out)</span></div></div>
 </div></header>
 
 <section class="wsec" id="overview"><div class="wrap"><span class="num">01 · Overview</span><h2>Why one application for the whole loop</h2><hr class="rule">
@@ -78,9 +77,9 @@ at the centre: it labels the surrogate's training data, checks the matched model
 </div></section>
 
 <section class="wsec" id="solver"><div class="wrap"><span class="num">04 · Learned solver aids</span><h2>A simulator that learns while it runs</h2><hr class="rule">
-<p>Three aids change how fast NVRS-CUDA reaches its answer, never the answer itself: the Newton tolerances still decide
-when a step is converged. All three learn from the run in progress, with no earlier run and no file, and all three are on
-by default.</p>
+<p>Three aids change the path to the answer and not the equations: the Newton tolerances still decide when a step is
+converged. All three work from the run in progress, with no earlier run and no file, and all three are on by default.
+What each is worth on Norne is measured in the next section, and it is not the same for all of them.</p>
 <div class="plain"><b>In plain words</b><ul>
 <li><b>Adaptive tolerances (Eisenstat-Walker).</b> Early in a Newton solve the linearisation is rough, so solving it to ten digits is wasted work. The solver asks for a loose answer first and tightens as Newton closes in.</li>
 <li><b>Online time step.</b> Long time steps are cheap until one fails and must be redone. The simulator learns, from its own steps, how long a step it can take before Newton starts to struggle, and steers just short of that cliff.</li>
@@ -115,32 +114,17 @@ order over blocks and MPI ranks, so a run is reproducible bit for bit for a give
 </div></section>
 
 <section class="wsec" id="results"><div class="wrap"><span class="num">05 · Measured gains</span><h2>Norne, full history, one GPU</h2><hr class="rule">
-<!-- (2026-12-17) superseded by the ten-arm ablation of the arXiv paper
-<p>The whole 3,312-day Norne history on one RTX A6000, each configuration run twice, median wall time shown. The field
-cumulative oil, water and gas production of every configuration agree with the strict-tolerance run to within 0.4%.</p>
-<div class="tablewrap"><table class="rtable"><thead><tr><th>Configuration</th><th>Wall time</th><th>Speed-up</th><th>Newton</th><th>Krylov</th><th>Cuts</th></tr></thead><tbody>
-<tr><td>No learned aids, fixed linear tolerance</td><td>118.1 s</td><td>1.00x</td><td>2,515</td><td>53,352</td><td>19</td></tr>
-<tr><td>No learned aids, adaptive tolerance</td><td>64.6 s</td><td>1.83x</td><td>1,792</td><td>21,642</td><td>9</td></tr>
-<tr><td>Online time step and Newton start, fixed tolerance</td><td>96.7 s</td><td>1.22x</td><td>1,630</td><td>47,964</td><td>6</td></tr>
-<tr><td><b>Online time step and Newton start, adaptive tolerance (default)</b></td><td><b>61.3 s</b></td><td><b>1.93x</b></td><td>1,538</td><td>20,823</td><td>4</td></tr>
-</tbody></table></div>
-<p class="dnote">The adaptive tolerance does most of the work on the linear side (Krylov iterations fall by 55 to 61%); the online aids do it on the nonlinear side (fewer Newton iterations and far fewer failed steps). Together they compound.</p>
-<div class="tablewrap" style="margin-top:18px"><table class="rtable"><thead><tr><th>Norne, one GPU</th><th>Without the aids</th><th>Expected with the aids (1.93x)</th></tr></thead><tbody>
-<tr><td>NVIDIA GB200</td><td>44.95 s</td><td>&asymp; 23.3 s</td></tr>
-<tr><td>NVIDIA VR72</td><td>35.73 s</td><td>&asymp; 18.5 s</td></tr>
-</tbody></table></div>
--->
-<p>The whole 3,312-day Norne history on one RTX 6000 Ada, the switches added one at a time, in full FP64 and in mixed
-precision, each arm run twice with nothing else on the GPU; the mean is shown. With the adaptive tolerance the online Newton start
-moves field cumulative oil and water by +0.03% and &minus;0.40% against the run without it.</p>
-<div class="tablewrap"><table class="rtable"><thead><tr><th>Configuration</th><th>FP64</th><th>Mixed precision</th><th>Speed-up (FP64)</th><th>Newton per substep (FP64 / mixed)</th><th>Time-step cuts (FP64 / mixed)</th></tr></thead><tbody><tr><td>Fixed linear tolerance 10<sup>&minus;4</sup> (baseline)</td><td>63.9 s</td><td>57.0 s</td><td>1.00x</td><td>3.0 / 2.7</td><td>1 / 3</td></tr><tr><td>+ adaptive tolerance (EW)</td><td>57.3 s</td><td>57.0 s</td><td>1.12x</td><td>3.8 / 3.5</td><td>26 / 31</td></tr><tr><td>+ EW + online Newton start</td><td>44.8 s</td><td>48.4 s</td><td>1.43x</td><td>2.8 / 3.2</td><td>3 / 9</td></tr><tr><td><b>+ EW + online time step</b></td><td><b>39.9 s</b></td><td>42.9 s</td><td>1.60x</td><td>2.7 / 2.9</td><td>3 / 4</td></tr><tr><td>+ EW + online Newton start + online time step</td><td>49.5 s</td><td>46.7 s</td><td>1.29x</td><td>3.4 / 3.2</td><td>9 / 11</td></tr></tbody></table></div>
-<p class="dnote">The online time step pays most: with the adaptive tolerance it takes the run from 57.3 s to 39.9 s. The adaptive
-tolerance alone saves little here and costs failed steps, which the time-step model then avoids. Adding the Newton start on top
-of both was slower on this deck (49.5 s).</p>
-<div class="tablewrap" style="margin-top:18px"><table class="rtable"><thead><tr><th>Norne, one GPU</th><th>Without the aids</th><th>Expected with EW + online time step (1.60x)</th></tr></thead><tbody>
-<tr><td>NVIDIA GB200</td><td>44.95 s</td><td>&asymp; 28.1 s</td></tr>
-<tr><td>NVIDIA VR72</td><td>35.73 s</td><td>&asymp; 22.3 s</td></tr>
-</tbody></table></div>
+<p>Version 1.3 on the whole 3,312-day Norne history, 44,431 active cells and 247 report steps, on one RTX 6000 Ada. The linear
+tolerance was timed in three interleaved rounds; the table gives the median time without file output.</p>
+<div class="tablewrap"><table class="rtable"><thead><tr><th>Linear tolerance</th><th>Time</th><th>Multigrid cycles</th><th>Newton per substep</th></tr></thead><tbody><tr><td>Fixed, 10<sup>&minus;4</sup></td><td>29.5 s</td><td>21,539</td><td>1.28</td></tr><tr><td>Fixed, 10<sup>&minus;3</sup></td><td>24.5 s</td><td>15,846</td><td>1.28</td></tr><tr><td><b>Fixed, 10<sup>&minus;2</sup></b></td><td><b>20.7 s</b></td><td>10,327</td><td>1.31</td></tr><tr><td>Adaptive, ratio rule</td><td>20.9 s</td><td>10,788</td><td>1.31</td></tr><tr><td>Adaptive, Eisenstat-Walker choice 2</td><td>22.2 s</td><td>10,493</td><td>1.33</td></tr></tbody></table></div>
+<p>The gain comes from asking less of each linear solve. A fixed tolerance of 10<sup>&minus;2</sup> is as fast as the adaptive rules, so on
+this field adapting the tolerance adds nothing. The other two aids do not make Norne faster: the online Newton start makes the run about 16% slower,
+because Newton already needs only 1.3 iterations per substep, and the online time step is no better than always doubling the
+controller's step.</p>
+<p><b>Against OPM Flow.</b> With both simulators on the same workstation, all 22 producers agree at R<sup>2</sup> of 0.70 or more on oil, water
+and gas rate, with medians of 0.999, 0.998 and 1.000. Bottom-hole pressure agrees for 20 of the 22. The deck asks for looser nonlinear
+tolerances than Flow's defaults, so the 2.5x compares two set-ups and not two runs of equal accuracy.</p>
+<p>On larger hardware, version 1.2 ran the same history in 44.95 s on one GB200 and 35.73 s on one VR72, with a fixed tolerance.</p>
 <p class="dnote">See the <a href="mixed-precision.html" style="color:var(--accent)">mixed-precision page</a> for the GB200 and VR72 benchmarks.</p>
 <div class="gallery" style="margin-top:22px"><figure class="fig movie" tabindex="0" data-zoom="../assets/media/nvrs/norne_fields.gif" data-group="ro-res" data-caption="NVRS-CUDA on Norne: pressure and saturations over the history, against OPM Flow."><div class="ph"><img src="../assets/media/nvrs/norne_fields_poster.jpg" data-anim="../assets/media/nvrs/norne_fields.gif" alt="NVRS-CUDA on Norne" loading="lazy"><span class="play">movie</span><span class="zoomhint">click to enlarge</span></div><figcaption><b>NVRS-CUDA on Norne</b>Pressure and saturations over the history, against OPM Flow.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/nvrs/norne_permeability.jpg" data-group="ro-res" data-caption="Norne permeability: the 46 x 112 x 22 corner-point model with the wells."><div class="ph"><img src="../assets/media/nvrs/norne_permeability_t.jpg" alt="Norne permeability" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The Norne field</b>Permeability of the corner-point model with the wells.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/nvrs/norne_oil_rates.jpg" data-group="ro-res" data-caption="Oil rates, every Norne producer: NVRS-CUDA against OPM Flow."><div class="ph"><img src="../assets/media/nvrs/norne_oil_rates_t.jpg" alt="Norne oil rates" loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>Oil rates against OPM Flow</b>Every Norne producer, well by well.</figcaption></figure></div>
 </div></section>
@@ -153,9 +137,9 @@ of both was slower on this deck (49.5 s).</p>
 </ul></div>
 <div class="eq"><div class="eq-render" data-eq="u_{n+1}=G_\theta\big(u_n,\ m,\ q_n,\ \varphi(t_n,\Delta t_n)\big),\qquad m=\Big(\frac{k}{k_{\max}},\ \phi,\ T_{\rm fault}\Big)"></div><p class="dnote" style="margin-top:8px">G<sub>&theta;</sub> is a Fourier neural operator, with separate networks for pressure and saturations. &varphi; are Fourier features of log &Delta;t and t/T, so one trained map can be queried at step sizes it was not trained on. Permeability enters as k/k<sub>max</sub>, the same variable the history match updates.</p></div>
 <div class="eq"><div class="eq-render" data-eq="\mathcal L(\theta,\sigma)=\sum_{i}\Big(\frac{\mathcal L_i(\theta)}{2\sigma_i^2}+\log\sigma_i\Big),\qquad \mathcal L_{\rm phys}=\big\|R\big(G_\theta(u_n,\dots)\big)\big\|^2"></div><p class="dnote" style="margin-top:8px">The data terms and the discrete black-oil residual R of the predicted step are weighted by learned uncertainties &sigma;<sub>i</sub>. At the optimum in &sigma;<sub>i</sub> each weighted term equals one half, so a weighted loss near one means the terms are balanced, not that the residual is small; the raw residual is tracked separately and keeps falling. The physics term is always on.</p></div>
-<p>Training runs on 110 labelled members (10 held out) with PyTorch DDP over two GPUs, per-head activation checkpointing (which took a
-three-member epoch from 372 s to 5.8 s by ending memory thrash) and a wall-time budget that drives the learning-rate
-decay. The <a href="pino-norne.html" style="color:var(--accent)">PINO Norne page</a> shows the surrogate's earlier
+<p>Four U-FNO networks train on 100 labelled members with 10 more held out. The last 60 epochs, on the final simulator runs, take 2.9 hours on one RTX 6000 Ada.
+On ten further rocks used for nothing else, the mean R<sup>2</sup> is 0.86 for pressure and 0.98 to 0.99 for the saturations, and 0.89, 0.89 and 0.92 for the oil, water and gas
+rates of the 22 producers over all 247 steps. Pressure is the weak state: on one of the ten rocks it falls to 0.64. The <a href="pino-norne.html" style="color:var(--accent)">PINO Norne page</a> shows the surrogate's earlier
 results with OPM Flow labels.</p>
 </div></section>
 
@@ -165,89 +149,49 @@ results with OPM Flow labels.</p>
 <li>Nudge every version toward agreement, using the statistics of the whole group to decide which way and how far. Repeat until the group fits the data as well as the measurement noise allows.</li>
 <li>The result is not one answer but a spread of models that all honour the history, which is what an honest forecast needs.</li>
 </ul></div>
-<div class="eq"><div class="eq-render" data-eq="\pi(m\mid d)\ \propto\ \exp\!\Big(-\tfrac12\big\|d-g(m)\big\|^2_{C_D^{-1}}\Big)\,\pi_0(m)"></div><p class="dnote" style="margin-top:8px">m: k/k<sub>max</sub>, porosity and 53 fault multipliers in every cell; d: the 22 producers' oil, water and gas rates over the first 200 report steps (4,139 values once zero rates are removed), from one NVRS-CUDA run of the true model; g: the surrogate with its well model. Gas-oil ratio is not matched: it is a ratio of two matched rates and its spikes would dominate the misfit.</p></div>
-<div class="eq"><div class="eq-render" data-eq="m_j^{\ell+1}=m_j^{\ell}+C_{md}^{\ell}\big(C_{dd}^{\ell}+\alpha_\ell C_D\big)^{-1}\big(d+\sqrt{\alpha_\ell}\,\epsilon_j-g(m_j^{\ell})\big),\qquad \sum_\ell \alpha_\ell^{-1}=1"></div><p class="dnote" style="margin-top:8px">Adaptive regularised ensemble Kalman inversion (aREKI). C<sub>md</sub> and C<sub>dd</sub> are ensemble cross- and auto-covariances, so no derivative of the forward model is needed. &alpha;<sub>&ell;</sub> is chosen from the data misfit itself (row means of &frac12;(D&minus;S)<sup>T</sup>C<sub>D</sub><sup>&minus;1</sup>(D&minus;S)), and the iteration stops when the sum of 1/&alpha;<sub>&ell;</sub> reaches one. An iteration's ensemble is kept only if it improves the mean-prediction error.</p></div>
-<!-- (2026-12-17) <p>ES-MDA, EKI, EnKF, EnRML and two iterative ensemble smoothers run with the same data handling, and the unknowns can be
-updated cell by cell or through a learned parameterisation (a joint permeability and porosity variational autoencoder,
-level sets, PCA or DCT). The best member is always run once in NVRS-CUDA: a match is accepted only if the simulator
-agrees with the surrogate.</p> -->
+<div class="eq"><div class="eq-render" data-eq="\pi(m\mid d)\ \propto\ \exp\!\Big(-\tfrac12\big\|d-g(m)\big\|^2_{C_D^{-1}}\Big)\,\pi_0(m)"></div><p class="dnote" style="margin-top:8px">m: k/k<sub>max</sub>, porosity and 53 fault multipliers in every cell; d: the 22 producers' oil, water and gas rates over the first 200 report steps, from an OPM Flow run on a hidden rock, so the data and the matching simulator are two different codes; g: the surrogate with its well model. Gas-oil ratio is not matched: it is a ratio of two matched rates and its spikes would dominate the misfit.</p></div>
+<div class="eq"><div class="eq-render" data-eq="m_j^{\ell+1}=m_j^{\ell}+C_{md}^{\ell}\big(C_{dd}^{\ell}+\alpha_\ell C_D\big)^{-1}\big(d+\sqrt{\alpha_\ell}\,\epsilon_j-g(m_j^{\ell})\big),\qquad \sum_\ell \alpha_\ell^{-1}=1"></div><p class="dnote" style="margin-top:8px">Adaptive regularised ensemble Kalman inversion (aREKI). C<sub>md</sub> and C<sub>dd</sub> are ensemble cross- and auto-covariances, so no derivative of the forward model is needed. &alpha;<sub>&ell;</sub> is chosen from the data misfit itself (row means of &frac12;(D&minus;S)<sup>T</sup>C<sub>D</sub><sup>&minus;1</sup>(D&minus;S)), and the iteration stops when the sum of 1/&alpha;<sub>&ell;</sub> reaches one.</p></div>
 <p>aREKI is the default; ES-MDA, EnRML and an iterative ensemble smoother run with the same data handling on request, and the
 unknowns can be updated cell by cell or through a learned parameterisation (a joint permeability and porosity variational
 autoencoder, level sets, PCA or DCT). The best member and the ensemble mean are each run once in NVRS-CUDA: a match is
 accepted only if the simulator agrees with the surrogate.</p>
-<p><b>Norne result.</b> 200 members, permeability bounded below at 1 mD so no completion closes, ten iterations, the forward
-only on the surrogate. Data RMSE &Vert;g(m)&minus;d&Vert;/n<sub>d</sub>:</p>
-<div class="tablewrap"><table class="rtable"><thead><tr><th>Well models in the forward</th><th>Prior, mean over members</th><th>Best member, surrogate</th><th>Best member, NVRS-CUDA</th><th>Ensemble mean, NVRS-CUDA</th></tr></thead><tbody>
-<tr><td>Chosen inside the history</td><td>0.795</td><td>0.061</td><td>0.074</td><td><b>0.048</b></td></tr>
-<tr><td>Chosen on the out-of-time test</td><td>1.631</td><td>0.107</td><td>0.366</td><td>0.084</td></tr>
-</tbody></table></div>
-<p>The ensemble mean with the inside well models fits the simulator best and goes on to placement. The out-of-time best
-member fits the surrogate well and the simulator badly, the usual sign that a match is exploiting surrogate error, which is
-why the simulator has the last word.</p>
-<div class="eq"><div class="eq-render" data-eq="\delta z=-\big(J^\top C_D^{-1}J+\mu I\big)^{-1}J^\top C_D^{-1}\,r(z),\qquad m=m_0+\mathrm{DCT}^{-1}(z)"></div><p class="dnote" style="margin-top:8px">An optional refinement in the simulator: Levenberg-Marquardt on low-frequency 3-D DCT and fault coefficients, the Jacobian from 125 NVRS-CUDA runs. From the aREKI mean it cut the weighted misfit by 65 % but lowered the pooled history R<sup>2</sup> from 0.841 to 0.827, so the aREKI mean stays the model of record.</p></div>
-<div class="eq"><div class="eq-render" data-eq="\pi_t(\xi)\ \propto\ \mathcal N(\xi;0,I)\,e^{-t\,\Phi(\xi)},\quad t:0\to1,\qquad \xi'=\sqrt{1-\beta^2}\,\xi+\beta\eta"></div><p class="dnote" style="margin-top:8px">Also optional, a fully Bayesian route from the prior: in the prior-ensemble subspace m = m&#772; + &xi;B the prior is N(0, I), and sequential Monte Carlo tempers it to the posterior, each step sized to keep half the effective sample size, with resampling and pCN moves that leave each tempered target invariant (Kantas, Beskos and Jasra; Beskos, Jasra, Law and co-authors). pCN-MCMC and random-walk MCMC are there too. Each costs about 25 surrogate forwards.</p></div>
-<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">7.1 Model error: telling the match that the surrogate is not the simulator</h3>
-<p>A match that trusts the surrogate completely learns its mistakes. Plain SMC reached a surrogate data RMSE of 0.08, and its best
-member scored 1.06 when run in NVRS-CUDA. The fix costs no extra simulations: the ten held-out members, already run in both,
-show how the surrogate errs, and that error becomes a second covariance added to the measurement noise.</p>
-<div class="eq"><div class="eq-render" data-eq="C=C_D+s\,C_m,\qquad C_m=\lambda\,\mathrm{diag}\big(\widehat{\mathrm{Var}}(r)\big)+\frac{1-\lambda}{n-1}\sum_i (r_i-\bar r)(r_i-\bar r)^{\top},\qquad r_i=d_i^{\mathrm{NVRS}}-d_i^{\mathrm{sur}}"></div><p class="dnote" style="margin-top:8px">The approximation-error approach of Kaipio and Somersalo, with &lambda; = 0.5. The mean error is measured but not subtracted from the data: with it, the posterior was pulled off (NVRS-CUDA RMSE 0.74). C is no longer diagonal, so aREKI uses the symmetric C<sup>&minus;1/2</sup> from an eigendecomposition and draws its data perturbations from N(0, C).</p></div>
-<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">7.2 Which method wins</h3>
-<p>Every run starts from the same prior on the same surrogate and is judged on its ensemble mean in NVRS-CUDA. Because this is a twin
-experiment, the true rock is known too: each measure is scaled from 0 (worst run) to 1 (best run), the four rock measures are averaged,
-and the total is the mean of the data and rock scores. On a real field only the simulator RMSE would be available.</p>
-<div class="tablewrap"><table class="rtable"><thead><tr><th>Method</th><th>NVRS-CUDA data RMSE</th><th>PERM R<sup>2</sup></th><th>PERM SSIM</th><th>PORO R<sup>2</sup></th><th>PORO SSIM</th><th>Total score</th></tr></thead><tbody><tr><td><b>aREKI, C<sub>d</sub> + 0.05 C<sub>m</sub></b></td><td>0.136</td><td><b>0.703</b></td><td><b>0.778</b></td><td><b>0.760</b></td><td><b>0.903</b></td><td><b>0.94</b></td></tr><tr><td>aREKI, C<sub>d</sub> + C<sub>m</sub></td><td>0.161</td><td>0.654</td><td>0.740</td><td>0.674</td><td>0.881</td><td>0.88</td></tr><tr><td>SMC, C<sub>d</sub> + C<sub>m</sub>, 12 temperatures</td><td>0.060</td><td>0.273</td><td>0.575</td><td>&minus;0.015</td><td>0.706</td><td>0.74</td></tr><tr><td>SMC, C<sub>d</sub> + C<sub>m</sub>, to t = 1</td><td>0.121</td><td>0.131</td><td>0.506</td><td>&minus;0.400</td><td>0.667</td><td>0.61</td></tr><tr><td>aREKI, C<sub>d</sub> only</td><td><b>0.048</b></td><td>&minus;0.215</td><td>0.519</td><td>&minus;1.357</td><td>0.610</td><td>0.55</td></tr><tr><td>SMC, C<sub>d</sub> only</td><td>0.317</td><td>&minus;0.550</td><td>0.467</td><td>&minus;0.533</td><td>0.649</td><td>0.37</td></tr><tr><td>SMC, C<sub>d</sub> + C<sub>m</sub> with the bias</td><td>0.736</td><td>&minus;0.517</td><td>0.524</td><td>&minus;0.335</td><td>0.694</td><td>0.12</td></tr></tbody></table></div>
-<p>Without model error, aREKI fits the rates best and recovers the worst rock; with it, porosity R<sup>2</sup> rises from &minus;1.36 to
-0.76. Running SMC on to t = 1 made it worse, because its pCN steps had shrunk so far that the late temperatures only resampled the
-same particles. The best single members of both model-error aREKI runs were far off in the simulator (0.79 and 4.15) while their
-means were good, which is why the model that goes forward is chosen in NVRS-CUDA. The defaults are now model error always on, no
-bias, aREKI at 0.05 C<sub>m</sub>. An SMC run with larger pCN moves kept its particles diverse but reached only t = 0.81 in 100 minutes,
-with rock no better, so 12 temperatures stays the default.</p>
+<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">7.1 Telling the match that the surrogate is not the simulator</h3>
+<p>A match that trusts the surrogate completely changes the rock to fit the surrogate's mistakes. Ten rocks outside the training set, run in both
+the simulator and the surrogate, show how it errs. Their mean error is added to the surrogate's rates, and the rest becomes a second covariance,
+correlated in time within each well and phase.</p>
+<div class="eq"><div class="eq-render" data-eq="\Phi(m)=\tfrac12\big\|(C_D+C_M)^{-1/2}\big(d-\hat b-g(m)\big)\big\|^2,\qquad (C_M)_{ab}=\sigma_a\sigma_b\,e^{-|t_a-t_b|/\tau}"></div><p class="dnote" style="margin-top:8px">b: mean of simulator minus surrogate on the calibration rocks. Each well updates only the grid columns near it.</p></div>
+<h3 style="font-family:Syne,sans-serif;font-size:17px;margin:34px 0 8px">7.2 Four matches on Norne</h3>
+<p>Cases 1 to 3 are three hidden rocks. Case 4 is case 2 with a 4D seismic map added. One update of 200 members completes each match: 400 surrogate
+runs, about 100 s. Every row is the average rock run once in NVRS-CUDA. The first 200 report steps are matched and the last 47 are held back.</p>
+<div class="tablewrap"><table class="rtable"><thead><tr><th>Case</th><th>Rock</th><th>Misfit, matched</th><th>Misfit, held back</th><th>Permeability R<sup>2</sup></th><th>Porosity R<sup>2</sup></th></tr></thead><tbody><tr><td>1</td><td>start</td><td>4.94</td><td>17.34</td><td>0.582</td><td>0.209</td></tr><tr><td>1</td><td>matched</td><td><b>3.77</b></td><td><b>5.00</b></td><td>0.600</td><td>0.218</td></tr><tr><td>2</td><td>start</td><td>9.98</td><td>4.14</td><td>0.566</td><td>0.259</td></tr><tr><td>2</td><td>matched</td><td><b>4.11</b></td><td><b>2.26</b></td><td>0.623</td><td>0.237</td></tr><tr><td>3</td><td>start</td><td>13.30</td><td>85.13</td><td>0.529</td><td>0.214</td></tr><tr><td>3</td><td>matched</td><td><b>6.72</b></td><td><b>3.55</b></td><td>0.591</td><td>0.201</td></tr><tr><td>4</td><td>matched, with seismic</td><td><b>5.13</b></td><td><b>2.21</b></td><td>0.628</td><td>0.235</td></tr></tbody></table></div>
+<p>The misfit falls in every case, by 24 to 59% over the matched steps and 45 to 96% over the held-back ones. Permeability improves modestly.
+Porosity and the fault multipliers are not recovered, and the forecast band of the ensemble is too narrow, holding 28 to 56% of the held-back data where 80% is
+expected, because it contains the spread of the rock and not the surrogate's own error. Leaving the surrogate's error out of case 1 lowers the permeability R<sup>2</sup> from 0.60 to 0.43.</p>
+<p>A sequential Monte Carlo sampler was run on case 1 from the same start. With 200 particles it gives a poorer average rock than the ensemble method
+(permeability R<sup>2</sup> of 0.36 to 0.42), because nearly all particles descend from a few starting rocks. A field of this size needs many more.</p>
 </div></section>
 
 <section class="wsec" id="opt"><div class="wrap"><span class="num">08 · Optimisation</span><h2>Where to drill, and how hard to produce</h2><hr class="rule">
 <div class="eq"><div class="eq-render" data-eq="J(x)=\frac1{N_r}\sum_{j=1}^{N_r}\sum_n\frac{p_o Q_{o,n}+p_g Q_{g,n}-c_{wp}Q_{wp,n}-c_{wi}Q_{wi,n}-P_n}{(1+r)^{t_n/365}}\,\Delta t_n\;-\sum_{w\in\text{new}}C_w"></div><p class="dnote" style="margin-top:8px">Expected net present value over N<sub>r</sub> history-matched members for a plan x (new-well locations and the rate of every well): oil and gas revenue, water handling and injection costs, discounting, capital per new well, and an exact penalty P<sub>n</sub> on water above the facility capacities.</p></div>
 <div class="eq"><div class="eq-render" data-eq="\nabla J_\sigma(x)=\frac1\sigma\,\mathbb E_{z\sim\mathcal N(0,I)}\big[J(x+\sigma z)\,z\big]"></div><p class="dnote" style="margin-top:8px">Ensemble optimisation (EnOpt, StoSAG form) estimates the gradient of the Gaussian-smoothed objective from perturbed plans (Stein's lemma), robust over the members and with no derivative of the forward model. A genetic algorithm places the wells and EnOpt tunes the rates; GA, PSO and EnOpt are also available alone. The top plans are run again in NVRS-CUDA and ranked by the simulator's NPV.</p></div>
-<!-- (2026-12-17) first placement, on the mean without C_m:
-<p><b>Norne result.</b> Four producers and two injectors on the history-matched model, every plan run in NVRS-CUDA, the
-objective the field's NPV gain over the history wells alone: a genetic algorithm on the locations, then SLSQP on the rates.
-Eighty-nine runs (45 minutes, 82 s each) found no plan that pays. The best loses 295 M$: the new wells earn 454 M$ on
-their own before 170 M$ of drilling, but most of their oil is oil the existing wells would have produced anyway. On this
-field, at these prices, the right decision is not to drill.</p> -->
-<p><b>Norne result.</b> Four producers and two injectors, every plan run in NVRS-CUDA, the objective the field's NPV gain
-over the history wells alone: a genetic algorithm on the locations, then SLSQP on the rates. On the mean of aREKI with
-0.05 C<sub>m</sub>, 104 runs (36.5 minutes on two GPUs) found a plan that adds <b>156.2 M$</b> to the field (17,444.0 to
-17,600.2 M$) and stays inside the water limits, with peak water production at 9,491 of 9,500 sm&sup3;/day. On the earlier match
-without model error the same search found no plan that pays: the best lost 295 M$, because on that rock the new wells
-mostly took oil the field would have produced anyway. Economics, bounds and search are the same in both; only the rock
-differs. Whether to drill depends on how the history match was done.</p>
+<p><b>Norne result.</b> Four producers and two injectors, every plan run in NVRS-CUDA: a genetic algorithm on the locations, then SLSQP on the
+rates, within the field's water limits. The same search was made on three rocks, and each plan was then scored on the hidden true rock of case 1 as the field's NPV gain over the
+existing wells alone.</p>
+<div class="tablewrap"><table class="rtable"><thead><tr><th>Rock used in the search</th><th>Median gain</th><th>Range over four time-step limits</th></tr></thead><tbody><tr><td>Average of the starting ensemble</td><td>562 M$</td><td>518 to 661 M$</td></tr><tr><td>Matched average, case 1</td><td>466 M$</td><td>407 to 565 M$</td></tr><tr><td>True rock, for reference</td><td>692 M$</td><td>657 to 758 M$</td></tr></tbody></table></div>
+<p>All three plans pay and respect the water limits. The plan made on the matched rock is worth less than the one made on the starting average, at all four time-step
+limits. In this case a better forecast of the existing wells did not give a better choice of new ones. A plan has to be tested as a plan.</p>
 </div></section>
 
 <section class="wsec" id="roadmap"><div class="wrap"><span class="num">09 · What comes next</span><h2>Where the work stands</h2><hr class="rule">
-<!-- (2026-12-17) <ul class="road">
-<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances, measured on Norne on an RTX 6000 Ada (ten-arm ablation). The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
-<li><span class="status next">next</span><b>Repeat the GB200 and VR72 runs.</b> Norne and SPE10 with the learned aids on.</li>
-<li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> 200 Norne members, permeability, porosity and 53 fault multipliers each, run through the history in NVRS-CUDA in place of the reference simulator.</li>
-<li><span class="status run">running</span><b>PINO training on the 200 members.</b> Two GPUs, physics loss always on, learned loss weights.</li>
-<li><span class="status next">next</span><b>Forward check.</b> The trained surrogate and its well model against NVRS-CUDA on held-out members and on the reference rock, quantity by quantity.</li>
-<li><span class="status next">next</span><b>History match Norne.</b> aREKI and the other ensemble methods on k/k<sub>max</sub>, porosity and fault multipliers, the best member confirmed in NVRS-CUDA.</li>
-<li><span class="status next">next</span><b>Well placement and rates.</b> New producers and injectors and the rates of every well on expected NPV over the matched members, the winning plans confirmed in the simulator.</li>
-<li><span class="status next">next</span><b>Report and paper.</b> One end-to-end report from labelling to decision, and a paper on the method.</li>
-<li><span class="status next">later</span><b>Gradients from the simulator.</b> NVRS-CUDA already records the trajectory for a discrete adjoint; the backward recursion is not yet stable on Norne, and making it so would let the simulator itself drive gradient-based matching and optimisation.</li>
-</ul> -->
 <ul class="road">
-<li><span class="status done">done</span><b>Simulator and learned aids.</b> NVRS-CUDA with the online time step, online Newton start and Eisenstat-Walker adaptive tolerances, measured on Norne on an RTX 6000 Ada (ten-arm ablation). The solver before these aids was benchmarked on Norne and SPE10 on GB200 and VR72.</li>
-<li><span class="status next">next</span><b>Repeat the GB200 and VR72 runs.</b> Norne and SPE10 with the learned aids on.</li>
-<li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> Norne members with their own permeability, porosity and 53 fault multipliers, run through the history in NVRS-CUDA in place of the reference simulator.</li>
-<li><span class="status done">done</span><b>Surrogate training.</b> Four U-FNO networks (pressure and the three saturations), 110 members with 10 held out, 300 epochs, physics loss always on; best validation loss 2.76 at epoch 252. Mean R<sup>2</sup> against NVRS-CUDA on a training member: 0.97 for pressure, 0.99 or better for the saturations.</li>
-<li><span class="status done">done</span><b>Forward and out-of-time check.</b> Thirteen well models scored per rate; inside the history most tie, past day 3,312 they separate, and taking oil as 1 &minus; S<sub>w</sub> &minus; S<sub>g</sub> lifts the out-of-time oil R<sup>2</sup> from 0.48 to 0.71.</li>
-<li><span class="status done">done</span><b>History match Norne.</b> aREKI on k/k<sub>max</sub>, porosity and fault multipliers; the ensemble mean fits NVRS-CUDA to a data RMSE of 0.048.</li>
-<li><span class="status done">done</span><b>Well placement and rates.</b> Every plan in NVRS-CUDA on the field's NPV gain; on the match without model error none pays, the best loses 295 M$.</li>
-<!-- (2026-12-17) <li><span class="status run">running</span><b>Bayesian history matching.</b> Sequential Monte Carlo with pCN moves from the prior, set against aREKI on the same forward.</li> -->
-<li><span class="status done">done</span><b>Bayesian history matching.</b> SMC with pCN moves from the prior and aREKI, both with model error from the held-out members; aREKI with 0.05 C<sub>m</sub> recovers the rock best (section 7.2).</li>
-<!-- (2026-12-17) <li><span class="status run">running</span><b>Well placement on the new match.</b> The same placement study on the mean model of the winning history match.</li> -->
-<li><span class="status done">done</span><b>Well placement on the new match.</b> The same study on the aREKI + 0.05 C<sub>m</sub> mean: 104 runs, the best plan adds 156.2 M$ within the water limits.</li>
-<li><span class="status run">running</span><b>Report and papers.</b> One page per step in the app, and papers on the method.</li>
-<li><span class="status next">later</span><b>Gradients from the simulator.</b> NVRS-CUDA runs a backward pass for both the well controls and the rock, but neither gradient yet passes its finite-difference check; once they do, the simulator itself can drive matching and placement.</li>
+<li><span class="status done">done</span><b>Simulator.</b> NVRS-CUDA 1.3, checked against OPM Flow on Norne well by well, with each option timed on its own.</li>
+<li><span class="status done">done</span><b>NVRS-CUDA labels the surrogate.</b> 110 Norne members with their own permeability, porosity and 53 fault multipliers, run through the whole history.</li>
+<li><span class="status done">done</span><b>Surrogate and well models.</b> Four U-FNO networks and thirteen well models, tested on ten rocks used for nothing else.</li>
+<li><span class="status done">done</span><b>History match.</b> Four cases with data from OPM Flow, one of them with 4D seismic, each checked in the simulator.</li>
+<li><span class="status done">done</span><b>Well placement.</b> Every plan run in NVRS-CUDA and scored on the hidden true rock.</li>
+<li><span class="status run">running</span><b>More evidence.</b> SPE10 with version 1.3, ten more hidden rocks for the history match, and a match that uses the simulator alone.</li>
+<li><span class="status next">next</span><b>GB200 and VR72 with version 1.3.</b> Norne and SPE10 again on the larger machines.</li>
+<li><span class="status next">later</span><b>Gradients from the simulator.</b> The backward pass runs, but its gradients do not yet pass their finite-difference check.</li>
 </ul>
 </div></section>
 
