@@ -231,7 +231,7 @@ limits. In this case a better forecast of the existing wells did not give a bett
 <li><span class="status done">done</span><b>More evidence.</b> SPE10 with version 1.3, ten more hidden rocks, a match that uses the simulator alone, and ablations of the match.</li>
 <li><span class="status done">done</span><b>Stress tests of the match.</b> Noise in the data, a wrong starting ensemble and a larger sampler.</li>
 <li><span class="status done">done</span><b>Physics on and off.</b> Two trainings that differ only in the black-oil residual reach the same accuracy.</li>
-<li><span class="status run">running</span><b>Physics with little data.</b> Training on the residual with one simulated run, and with no simulated pressures or saturations.</li>
+<li><span class="status done">done</span><b>Training without simulator runs.</b> A surrogate that learns from the equations alone, used for a history match and for well placement. <a href="label-free.html" style="color:var(--accent)">See the results</a>.</li>
 <li><span class="status next">later</span><b>Gradients from the simulator.</b> The backward pass runs, but its gradients do not yet pass their finite-difference check.</li>
 </ul>
 </div></section>

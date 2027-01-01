@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A reservoir surrogate trained without simulator runs | Clement Etienam</title>
+<meta name="description" content="A neural surrogate of the Norne field trained on the black-oil equations alone, with no simulator runs as labels, then used for history matching and well placement and checked in NVRS-CUDA.">
+<meta property="og:title" content="A reservoir surrogate trained without simulator runs">
+<meta property="og:description" content="A neural surrogate of the Norne field trained on the black-oil equations alone, with no simulator runs as labels, then used for history matching and well placement and checked in NVRS-CUDA.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=DM+Mono:wght@300;400;500&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="../assets/css/work.css?v=20261217">
+<style>
+  .svgfig img { background: #fff; border-radius: 10px; width: 100%; height: auto; display: block; }
+  .status { display: inline-block; font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: .04em;
+            padding: 2px 8px; border-radius: 999px; margin-right: 8px; vertical-align: middle; }
+  .status.done { background: rgba(118,185,0,.16); color: #9fd84a; }
+  .status.run { background: rgba(242,166,0,.16); color: #f2b640; }
+  .status.next { background: rgba(140,192,238,.14); color: #9cc8f0; }
+  .road li { margin: 0 0 12px; }
+  .rtable td:not(:first-child), .rtable th:not(:first-child) { text-align: center !important; }
+  .rtable td:first-child, .rtable th:first-child { text-align: left !important; }
+  .wsec .fig .ph { aspect-ratio: auto; height: auto; }
+  .wsec .fig .ph img { height: auto; aspect-ratio: auto; }
+</style>
+</head>
+<body>
+<nav class="wnav">
+  <a class="wback" href="../index.html#work" data-back title="Back">&#8592; Back</a>
+  <a class="logo" href="../index.html">CE<span>.</span></a>
+  <div class="links"><a class="hide-sm" href="../index.html#work">All work</a><a href="resopt.html">ResOpt</a><a href="label-free.html" style="color:var(--accent)">No labels</a><a href="pino-norne.html">PINO · Norne</a><a href="mixed-precision.html">Mixed precision</a><a href="physicsnemo-sym.html">PhysicsNeMo-Sym</a></div>
+</nav>
+<header class="whero"><div class="wrap">
+  <span class="kicker">Physics-only training · NVRS-CUDA · Norne</span>
+  <h1>A surrogate trained <em>without</em> simulator runs</h1>
+  <p class="lede">Neural surrogates usually learn from hundreds of simulator runs. This one learns from the black-oil equations alone. On the Norne field it gives more accurate well rates than networks trained on 100 to 110 runs, is ready sooner, and leads to a matched rock and a well plan that the simulator confirms.</p>
+  <div class="tags"><span class="tag">Neural operators</span><span class="tag">No labels</span><span class="tag">Black-oil equations</span><span class="tag">History matching</span><span class="tag">Well placement</span></div>
+  <div class="btns"><a class="btn primary" href="#compare">Compared with training on data</a><a class="btn" href="#match">History match</a><a class="btn" href="#wells">Well placement</a><a class="btn" href="https://github.com/clementetienam/physicsnemo/tree/feature/norne-examples/examples/reservoir_simulation/reservoir_characterisation/nvrs_cuda_resopt/surrogate/src/physics_only" target="_blank" rel="noopener">Code</a></div>
+  <div class="stats"><div class="stat"><b>0</b><span>simulator runs used as labels in training</span></div><div class="stat"><b>73 min</b><span>of training on four GB200 GPUs</span></div><div class="stat"><b>2.0 s</b><span>to forecast nine years of one rock on one RTX 6000 Ada, against 26 s for NVRS-CUDA</span></div><div class="stat"><b>0.96 to 0.98</b><span>R<sup>2</sup> of the oil, water and gas rates on ten new rocks</span></div></div>
+</div></header>
+
+<section class="wsec" id="how"><div class="wrap"><span class="num">01 · How it works</span><h2>The equations are the teacher</h2><hr class="rule">
+<div class="plain"><b>In plain words</b><ul>
+<li>The networks are given the rock, the starting state and the well schedule, and forecast pressure and saturations one report step at a time.</li>
+<li>Each forecast is put into the balances of water, oil and gas. Whatever the balances cannot account for is the error the networks learn from. No simulator answer is shown to them.</li>
+<li>At prediction, a correction solves the same equations approximately after every step. It supplies most of the final accuracy, and scores about the same without the networks.</li>
+<li>Well rates follow from the well equation, so no separate well model has to be trained.</li></ul></div><figure class="fig" tabindex="0" data-zoom="../assets/media/resopt/lf_fields.jpg" data-group="lf" data-caption="A rock not used in training, after nine years.. NVRS-CUDA, the forecast and their difference, for pressure and the three saturations. Green sticks are producers and blue sticks injectors."><div class="ph"><img src="../assets/media/resopt/lf_fields_t.jpg" alt="A rock not used in training, after nine years." loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>A rock not used in training, after nine years.</b> NVRS-CUDA, the forecast and their difference, for pressure and the three saturations. Green sticks are producers and blue sticks injectors.</figcaption></figure>
+</div></section>
+
+<section class="wsec" id="compare"><div class="wrap"><span class="num">02 · Comparison</span><h2>Against training on simulator runs</h2><hr class="rule">
+<p>Three ways to train the same kind of network, scored on the same ten new rocks.</p><div class="tablewrap"><table class="rtable"><thead><tr><th></th><th>Data only</th><th>Data + physics</th><th>Physics only, with correction</th></tr></thead><tbody><tr><td>Simulator runs for training, four GB200</td><td>11 min</td><td>11 min</td><td><b>none</b></td></tr><tr><td>Training of the networks, four GB200</td><td>1.1 h*</td><td>4.1 h*</td><td>1.2 h (73 min)</td></tr><tr><td>Training of the well models, one RTX 6000 Ada</td><td>31 min</td><td>31 min</td><td><b>none</b></td></tr><tr><td><b>Before the first forecast</b></td><td>1.9 h</td><td>4.8 h</td><td><b>1.2 h</b></td></tr><tr><td>Forecast of one rock, one RTX 6000 Ada</td><td>3.3 s</td><td>3.3 s</td><td><b>2.0 s</b></td></tr><tr><td>Forecast per rock in a batch, workstation</td><td><b>0.4 s</b></td><td><b>0.4 s</b></td><td>0.7 s</td></tr><tr><td>History match</td><td>not run</td><td>2 min, 200 rocks, workstation</td><td>2.3 to 3.6 min, 110 rocks, four GB200</td></tr><tr><td>Well placement, search</td><td>not advised</td><td>not advised</td><td><b>4.6 min</b>, four GB200</td></tr><tr><td>Pressure, R<sup>2</sup></td><td>0.84</td><td>0.86</td><td><b>0.87</b></td></tr><tr><td>Well rates, R<sup>2</sup> (oil, water, gas)</td><td>0.90, 0.89, 0.92</td><td>0.89, 0.89, 0.92</td><td><b>0.96, 0.98, 0.98</b></td></tr></tbody></table></div><p class="dnote">* worked out from logged epoch times. Well placement is not advised with the data-trained networks because their trained well models hardly respond to a well they have not seen.</p><figure class="fig" tabindex="0" data-zoom="../assets/media/resopt/lf_why.jpg" data-group="lf" data-caption="The three ways at a glance.. Time before the first forecast, time to forecast one rock, and mean R² of the well rates."><div class="ph"><img src="../assets/media/resopt/lf_why_t.jpg" alt="The three ways at a glance." loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The three ways at a glance.</b> Time before the first forecast, time to forecast one rock, and mean R² of the well rates.</figcaption></figure>
+</div></section>
+
+<section class="wsec" id="match"><div class="wrap"><span class="num">03 · History matching</span><h2>Finding the rock from the rates</h2><hr class="rule">
+<p>The forecast drives a history match of 110 rocks on the first 200 report steps of 22 producers. The last 47 steps are kept aside as a test. Run in NVRS-CUDA, the best rock has an error of 1.3 times the measurement error, against 2.5 at the start. In the 47 steps the match did not see, its rates reach R<sup>2</sup> 0.94 for oil, 0.99 for water and 0.98 for gas.</p><figure class="fig" tabindex="0" data-zoom="../assets/media/resopt/lf_rates.jpg" data-group="lf" data-caption="Field rates.. Red: observed. Green: best matched rock in NVRS-CUDA. The grey area was not used in the match."><div class="ph"><img src="../assets/media/resopt/lf_rates_t.jpg" alt="Field rates." loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>Field rates.</b> Red: observed. Green: best matched rock in NVRS-CUDA. The grey area was not used in the match.</figcaption></figure><div class="gallery" style="margin-top:22px"><figure class="fig" tabindex="0" data-zoom="../assets/media/resopt/lf_rock.jpg" data-group="lf" data-caption="Permeability and porosity.. True rock, average at the start and average after the match."><div class="ph"><img src="../assets/media/resopt/lf_rock_t.jpg" alt="Permeability and porosity." loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>Permeability and porosity.</b> True rock, average at the start and average after the match.</figcaption></figure><figure class="fig" tabindex="0" data-zoom="../assets/media/resopt/lf_scores.jpg" data-group="lf" data-caption="Error of the match.. Error by update, best rock, and rate scores in matched and unseen steps."><div class="ph"><img src="../assets/media/resopt/lf_scores_t.jpg" alt="Error of the match." loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>Error of the match.</b> Error by update, best rock, and rate scores in matched and unseen steps.</figcaption></figure></div><p class="dnote">The observed rates come from NVRS-CUDA on a rock treated as unknown. It was one of the training rocks, for which no simulated answer was used. Ten NVRS-CUDA runs measure the error of the forecast before the match.</p>
+</div></section>
+
+<section class="wsec" id="wells"><div class="wrap"><span class="num">04 · Well placement</span><h2>Six new wells in under five minutes</h2><hr class="rule">
+<p>Four producers and two injectors are placed on the matched rock to raise the net present value, within limits on produced and injected water. Each plan is then run once in NVRS-CUDA, which decides.</p><div class="tablewrap"><table class="rtable"><thead><tr><th>Forecast used in the search</th><th>Value in the search, M$</th><th>Value in NVRS-CUDA, M$</th><th>Within water limits</th><th>Search time</th></tr></thead><tbody><tr><td><b>Label-free forecast</b></td><td>2,134</td><td><b>1,969</b></td><td><b>yes</b></td><td>4.6 min</td></tr><tr><td>Capacitance-resistance model</td><td>6,334</td><td>&minus;4,045</td><td>no</td><td>0.2 min</td></tr><tr><td>Analytical well model</td><td>23,024</td><td>&minus;1,872</td><td>no</td><td>0.6 min</td></tr></tbody></table></div><figure class="fig" tabindex="0" data-zoom="../assets/media/resopt/lf_wells.jpg" data-group="lf" data-caption="The plan.. New wells on permeability and on remaining oil, the search, and the check in NVRS-CUDA."><div class="ph"><img src="../assets/media/resopt/lf_wells_t.jpg" alt="The plan." loading="lazy"><span class="zoomhint">click to zoom</span></div><figcaption><b>The plan.</b> New wells on permeability and on remaining oil, the search, and the check in NVRS-CUDA.</figcaption></figure><p class="dnote">One search on one matched rock. Values include a charge for water above the limits.</p>
+</div></section>
+
+<section class="wsec" id="code"><div class="wrap"><span class="num">05 · Code</span><h2>Run it yourself</h2><hr class="rule">
+<p>One setting chooses between training on data, on data and physics, or on physics alone. The code and a guide are in <a href="https://github.com/clementetienam/physicsnemo/tree/feature/norne-examples/examples/reservoir_simulation/reservoir_characterisation/nvrs_cuda_resopt/surrogate/src/physics_only" target="_blank" rel="noopener" style="color:var(--accent)">surrogate/src/physics_only</a>. A paper is in preparation.</p><div class="wbackfoot"><a class="wback big" href="../index.html#work" data-back>&#8592; Back to all work</a></div><div class="next"><a href="resopt.html"><small>Featured work</small>ResOpt</a><a href="pino-norne.html"><small>Featured work</small>PINO · Norne</a><a href="../index.html"><small>Home</small>Clement Etienam</a></div>
+</div></section>
+
+<footer class="wfoot"><div class="wrap"><span>&copy; 2026 Clement Etienam</span><span>Click any figure or movie to zoom: wheel or pinch to zoom, drag to pan, arrow keys to step.</span></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+document.querySelectorAll('.eq-render').forEach(function (el) {
+  try { katex.render(el.getAttribute('data-eq'), el, {throwOnError: false, displayMode: true}); } catch (e) {}
+});
+</script>
+<script src="../assets/js/lightbox.js?v=20261208"></script>
+<script>/* 2026-12-17: Back goes where the visitor came from on this site, else to the work list */
+document.querySelectorAll('[data-back]').forEach(a => a.addEventListener('click', e => {
+  try { if (document.referrer && new URL(document.referrer).host === location.host && history.length > 1) { e.preventDefault(); history.back(); } } catch (_) {}
+}));</script>
+</body>
+</html>
